@@ -1,6 +1,6 @@
 {
   "name": "x-bot-remover",
-  "version": "2025.11.1",
+  "version": "2026.04.01",
   "description": "Automates removal of X (Twitter) Bot followers from your own account. Can also be used to clean your followers list. Uses adjustable rules to identify accounts to unfollow.",
   "author": {
     "name": "X Bot Remover Team"

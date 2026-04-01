@@ -78,7 +78,7 @@ chrome.runtime.onMessage.addListener((request: BackgroundMessage, sender, sendRe
                   console.error("Error sending message:", chrome.runtime.lastError);
                   cleaningState.isRunning = false;
                   const pageTypeName = request.pageType === 'followers' ? 'followers' : 'following';
-                  sendResponse({ error: `Failed to communicate with content script. Make sure you are on the X.com ${pageTypeName} page.` });
+                  sendResponse({ error: `Refresh your x.com page if you just installed the extension. Failed to communicate with content script. Make sure you are on the X.com ${pageTypeName} page.` });
                 } else {
                   sendResponse({ success: true });
                 }

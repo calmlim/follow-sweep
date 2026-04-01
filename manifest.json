@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "X Bot Remover",
-  "version": "2025.11.1",
+  "version": "2026.04.01",
   "description": "Automates removal of X (Twitter) Bot followers from your own account. Uses adjustable rules to identify bots",
   "permissions": [
     "activeTab",

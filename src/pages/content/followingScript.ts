@@ -213,6 +213,11 @@ class FollowingCleaner {
         return false;
     }
 
+    private isProtectedAccount(): boolean {
+        const lockIcon = document.querySelector('[data-testid="icon-lock"]');
+        return !!lockIcon;
+    }
+
     private async navigateToAboutPage(username: string): Promise<boolean> {
         // Step 1: Always navigate to the user's profile page first
         const currentUrl = window.location.href;
@@ -249,6 +254,14 @@ class FollowingCleaner {
             console.log(`Already on profile page for ${username}`);
         }
 
+        // Check if this is a protected account before trying to access about page
+        if (this.isProtectedAccount()) {
+            console.log(`[Protected Account] ${username} is a protected account, skipping about page`);
+            window.history.back();
+            await delay(1000);
+            return false;
+        }
+
         // Step 2: Now navigate to the about page via the menu
         console.log(`Opening menu to navigate to about page for ${username}...`);
         
@@ -281,6 +294,8 @@ class FollowingCleaner {
 
         if (!menuButton) {
             console.error(`Menu button not found for ${username}`);
+            window.history.back();
+            await delay(1000);
             return false;
         }
 
@@ -297,6 +312,10 @@ class FollowingCleaner {
 
         if (!aboutMenuItem) {
             console.error(`About this account menu item not found for ${username}`);
+            document.body.click();
+            await delay(200);
+            window.history.back();
+            await delay(1000);
             return false;
         }
 
@@ -820,6 +839,14 @@ class FollowingCleaner {
             const navigated = await this.navigateToProfile(username);
             if (!navigated) {
                 console.log(`Failed to navigate to profile for ${username}`);
+                return;
+            }
+
+            // Check if this is a protected account - can't collect profile data
+            if (this.isProtectedAccount()) {
+                console.log(`[Protected Account] ${username} is protected, skipping profile data collection`);
+                await this.navigateBack();
+                this.keptCount++;
                 return;
             }
 
