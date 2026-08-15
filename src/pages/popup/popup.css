@@ -258,18 +258,3 @@ button:disabled {
 #follow-link:hover {
   text-decoration: underline;
 }
-
-.coffee-link {
-  display: inline-block;
-  padding: 10px 20px;
-  background-color: #FFDD00;
-  color: #000000;
-  text-decoration: none;
-  border-radius: 5px;
-  font-weight: bold;
-  font-size: 12px;
-}
-
-.coffee-link:hover {
-  background-color: #F4A261;
-}

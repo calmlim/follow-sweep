@@ -458,15 +458,6 @@ export default function Popup() {
             Follow me on 𝕏
           </a>
         </div>
-        <div>
-          <a
-            href="https://buy.stripe.com/dR601YaAK5LugkofZ2"
-            target="_blank"
-            className="coffee-link"
-          >
-            ☕ Buy me a coffee
-          </a>
-        </div>
       </div>
     </div>
   );
