@@ -375,41 +375,48 @@ class FollowerCleaner {
     }
   }
 
+  private profileHeader(root: ParentNode): HTMLElement | null | undefined {
+    return root.querySelector('button[data-testid="app-bar-back"]')?.parentElement?.parentElement;
+  }
+
+  private profilePostCountText(header: HTMLElement): string | undefined {
+    for (const element of header.querySelectorAll('*')) {
+      if (element.childElementCount > 0) continue;
+      const match = element.textContent?.trim().match(/^([\d,.]+(?:\s*[KMB])?)\s*(?:posts?|(?:条)?帖子|(?:則|條)?貼文)$/i);
+      if (match) return match[1];
+    }
+  }
+
+  private hasZeroFollowersAndPosts(username: string): boolean {
+    const column = document.querySelector('[data-testid="primaryColumn"]');
+    if (!column || !isProfilePage(username) || this.isProtectedAccount()) return false;
+
+    const header = this.profileHeader(column);
+    if (!header || this.profilePostCountText(header) !== '0') return false;
+
+    const profilePath = '/' + username.toLowerCase();
+    const links = Array.from(column.querySelectorAll<HTMLAnchorElement>('a[href]'));
+    const followersLink = links.find(link => link.pathname.toLowerCase() === profilePath + '/followers')
+      ?? links.find(link => link.pathname.toLowerCase() === profilePath + '/verified_followers');
+    if (followersLink?.querySelector('span span')?.textContent?.trim() !== '0') return false;
+
+    const postLinks = column.querySelectorAll<HTMLAnchorElement>('article[data-testid="tweet"] [data-testid="User-Name"] a[href*="/status/"]');
+    return Array.from(postLinks).every(link => !link.pathname.toLowerCase().startsWith(profilePath + '/status/'));
+  }
+
   private async collectProfileData(username: string): Promise<ProfileData | null> {
     const followersElement = document.querySelector('a[href$="/verified_followers"] span span') as HTMLElement;
     const followingElement = document.querySelector('a[href$="/following"] span span') as HTMLElement;
-    const headerBar = document.querySelector('button[data-testid="app-bar-back"]')?.parentElement?.parentElement;
+    const header = this.profileHeader(document);
 
-    if (!headerBar) {
+    if (!header) {
       console.log("Header bar not found");
       return null;
     }
 
-    const findLeafElements = (element: Element): Element[] => {
-      if (element.children.length === 0) {
-        return [element];
-      }
-      let leafElements: Element[] = [];
-      for (let child of element.children) {
-        leafElements = leafElements.concat(findLeafElements(child));
-      }
-      return leafElements;
-    };
-
-    // Try to find posts count
-    let postsElement = findLeafElements(headerBar).find(el => /^[\d,.]+ posts$/.test(el.textContent?.trim() || ''));
-
-    if (!postsElement) {
-      postsElement = findLeafElements(headerBar).find(el => /^[\d,.]+K?\s*posts$/i.test(el.textContent?.trim() || ''));
-    }
-
-    if (!postsElement) {
-      postsElement = findLeafElements(headerBar).find(el => /^[\d,.]+\s*post$/i.test(el.textContent?.trim() || ''));
-    }
-
     const followers = this.parseCount(followersElement?.textContent ?? '') ?? 0;
     const following = this.parseCount(followingElement?.textContent ?? '') ?? 0;
-    const posts = postsElement ? this.parseCount((postsElement.textContent || '').split(' ')[0]) : null;
+    const posts = this.parseCount(this.profilePostCountText(header) ?? '');
     const ratio = following > 0 ? (followers / following).toFixed(2) : 'N/A';
 
     const latestPostAgeDays = this.minPostAgeDays === null
@@ -622,12 +629,16 @@ class FollowerCleaner {
       return 'kept';
     }
 
-    const activityAge = await readPublicActivityAge(username, preset.inactiveDays);
+    const matchesZeroCounts = () => preset.removeZeroFollowersAndPosts === true && this.hasZeroFollowersAndPosts(username);
+    const matchedBeforeActivityCheck = matchesZeroCounts();
+    const activityAge = matchedBeforeActivityCheck ? null : await readPublicActivityAge(username, preset.inactiveDays);
     if (!isProfilePage(username)) throw new Error('Profile changed while checking activity');
+    const shouldRemove = matchedBeforeActivityCheck
+      || (activityAge === null ? matchesZeroCounts() : activityAge >= preset.inactiveDays);
     await this.navigateBack();
-    if (activityAge === null) return;
+    if (!shouldRemove && activityAge === null) return;
 
-    const outcome = activityAge >= preset.inactiveDays ? await remove() : 'kept';
+    const outcome = shouldRemove ? await remove() : 'kept';
     await delay(this.settings.actionDelay);
     return outcome;
   }

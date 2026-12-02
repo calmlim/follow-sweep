@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { BackgroundMessage, CleaningDraft, CleaningStart, CleaningState, MessageResponse, RuleValues, ViewportResult } from '../../types/extension';
 import {
   cleanupPresetMinimums, cleanupPresetStorageKey, defaultCleanupPreset, isCleanupPreset,
-  type CleanupPreset, type CleanupPresetDraft
+  type CleanupPresetDraft
 } from '../../data/cleanupPreset';
 import { firefoxSidebar, openSidebar, supportsSidebar, type DisplayMode } from '../../displayMode';
 import { t, type MessageKey } from '../../i18n';
@@ -48,7 +48,7 @@ const cleanupFields = [
   { key: 'inactiveDays', label: 'inactivityDaysLabel' },
   { key: 'followersBelow', label: 'maxFollowersLabel' },
   { key: 'followingAbove', label: 'minFollowingLabel' }
-] as const satisfies readonly { key: keyof CleanupPreset; label: MessageKey }[];
+] as const satisfies readonly { key: keyof typeof cleanupPresetMinimums; label: MessageKey }[];
 
 const defaultValues: RuleValues = {
   maxFollowers: 50,
@@ -348,7 +348,15 @@ export default function Popup({ displayMode }: { displayMode: DisplayMode }) {
                       : t('cleanupPresetInvalid')}
                   </small>
                 )}
-                {usingPreset && (
+                {usingPreset && <>
+                  <label className="rule-toggle">
+                    <input
+                      type="checkbox"
+                      checked={presetValues.removeZeroFollowersAndPosts ?? false}
+                      onChange={event => setPresetDraft({ ...presetValues, removeZeroFollowersAndPosts: event.target.checked })}
+                    />
+                    <span>{t('cleanupPresetZeroFollowersAndPosts')}</span>
+                  </label>
                   <div className="rules-grid">
                     {cleanupFields.map(({ key, label }) => (
                       <label key={key}>
@@ -369,7 +377,7 @@ export default function Popup({ displayMode }: { displayMode: DisplayMode }) {
                       </label>
                     ))}
                   </div>
-                )}
+                </>}
               </div>
             )}
             {!usingPreset && <div className="rules-grid">

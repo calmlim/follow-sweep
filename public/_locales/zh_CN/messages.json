@@ -428,6 +428,9 @@
       }
     }
   },
+  "cleanupPresetZeroFollowersAndPosts": {
+    "message": "同时清理零粉丝且零发帖的账号"
+  },
   "cleanupPresetInvalid": {
     "message": "请输入整数。未活跃天数至少为 1，粉丝数和关注数阈值至少为 0。"
   },

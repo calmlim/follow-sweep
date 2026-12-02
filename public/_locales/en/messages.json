@@ -428,6 +428,9 @@
       }
     }
   },
+  "cleanupPresetZeroFollowersAndPosts": {
+    "message": "Also remove accounts with 0 followers and 0 posts"
+  },
   "cleanupPresetInvalid": {
     "message": "Enter whole numbers. Inactive days must be at least 1, and both account counts must be 0 or higher."
   },
