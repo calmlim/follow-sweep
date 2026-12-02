@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
-import type { BackgroundMessage, CleaningDraft, CleaningState, MessageResponse, RuleValues } from '../../types/extension';
+import type { BackgroundMessage, CleaningDraft, CleaningStart, CleaningState, MessageResponse, RuleValues, ViewportResult } from '../../types/extension';
+import {
+  cleanupPresetMinimums, cleanupPresetStorageKey, defaultCleanupPreset, isCleanupPreset,
+  type CleanupPreset, type CleanupPresetDraft
+} from '../../data/cleanupPreset';
 import { firefoxSidebar, openSidebar, supportsSidebar, type DisplayMode } from '../../displayMode';
 import { t, type MessageKey } from '../../i18n';
 import './popup.css';
@@ -10,6 +14,15 @@ const checkpointLabels: Partial<Record<CleaningState['checkpoints'][number]['sta
   failed: 'checkpointFailed',
   skipMissing: 'checkpointSkipMissing',
   retryRemaining: 'checkpointRetryRemaining'
+};
+
+const viewportLabels: Partial<Record<ViewportResult['status'], MessageKey>> = {
+  paused: 'viewportStopped',
+  complete: 'cleaningComplete',
+  failed: 'viewportInterrupted',
+  retryRemaining: 'viewportRetryRemaining',
+  viewportEmpty: 'viewportEmpty',
+  viewportLost: 'viewportLost'
 };
 
 type NumericRule = Exclude<keyof RuleValues, 'bioMatchesText' | 'skipUntilUsername'>;
@@ -31,6 +44,12 @@ const rules: Rule[] = [
   { id: 'skip-until-username', key: 'skipUntilUsername', label: 'skipUntilUsernameLabel', input: 'text', placeholder: 'skipUntilUsernamePlaceholder' }
 ];
 
+const cleanupFields = [
+  { key: 'inactiveDays', label: 'inactivityDaysLabel' },
+  { key: 'followersBelow', label: 'maxFollowersLabel' },
+  { key: 'followingAbove', label: 'minFollowingLabel' }
+] as const satisfies readonly { key: keyof CleanupPreset; label: MessageKey }[];
+
 const defaultValues: RuleValues = {
   maxFollowers: 50,
   minFollowing: 1000,
@@ -48,6 +67,9 @@ export default function Popup({ displayMode }: { displayMode: DisplayMode }) {
   const [values, setValues] = useState(defaultValues);
   const [enabled, setEnabled] = useState<CleaningDraft['enabled']>({});
   const [isDryRun, setIsDryRun] = useState(true);
+  const [startFrom, setStartFrom] = useState<CleaningStart>('top');
+  const [presetSelected, setPresetSelected] = useState(false);
+  const [presetDraft, setPresetDraft] = useState<CleanupPresetDraft | null>(null);
   const [windowId, setWindowId] = useState<number | null>();
   const [switchingMode, setSwitchingMode] = useState(false);
   const [displayNotice, setDisplayNotice] = useState('');
@@ -57,9 +79,22 @@ export default function Popup({ displayMode }: { displayMode: DisplayMode }) {
   const list = cleaningState?.list;
   const active = cleaningState?.active;
   const checkpoints = cleaningState?.checkpoints ?? [];
-  const hasCheckpoint = checkpoints.some(job => job.isDryRun === isDryRun);
+  const viewportResult = cleaningState?.viewportResult;
+  const hasCheckpoint = startFrom === 'top' && checkpoints.some(job => job.isDryRun === isDryRun);
   const isFollowers = list?.pageType === 'followers';
-  const hasRules = rules.some(rule => rule.key !== 'skipUntilUsername' && enabled[rule.key]);
+  const usingPreset = isFollowers && presetSelected;
+  const presetValues = presetDraft ?? defaultCleanupPreset;
+  const validPreset = isCleanupPreset(presetValues) ? presetValues : undefined;
+  const hasRules = usingPreset || rules.some(rule => rule.key !== 'skipUntilUsername' && enabled[rule.key]);
+
+  useEffect(() => {
+    let closed = false;
+    void chrome.storage.local.get(cleanupPresetStorageKey).then(result => {
+      const saved = result[cleanupPresetStorageKey];
+      if (!closed && isCleanupPreset(saved)) setPresetDraft(current => current ?? saved);
+    }).catch(error => console.error('Could not read cleanup preset', error));
+    return () => { closed = true; };
+  }, []);
 
   useEffect(() => {
     let closed = false;
@@ -93,6 +128,9 @@ export default function Popup({ displayMode }: { displayMode: DisplayMode }) {
           setValues(response.draft.values);
           setEnabled(response.draft.enabled);
           setIsDryRun(response.draft.isDryRun);
+          setPresetSelected(response.draft.useCleanupPreset ?? false);
+          setStartFrom(response.draft.startFrom ?? 'top');
+          if (response.draft.cleanupPreset) setPresetDraft(response.draft.cleanupPreset);
         }
         setCleaningState(response);
       } catch {
@@ -130,14 +168,15 @@ export default function Popup({ displayMode }: { displayMode: DisplayMode }) {
   }
 
   function handleStart() {
-    if (!list || !hasRules || isSubmitting) return;
+    if (!list || !hasRules || isSubmitting || (usingPreset && !validPreset)) return;
 
-    const selected = <Key extends keyof RuleValues>(key: Key) => enabled[key] ? values[key] : null;
+    const selected = <Key extends keyof RuleValues>(key: Key) => !usingPreset && enabled[key] ? values[key] : null;
     const bio = selected('bioMatchesText');
-    if (enabled.bioMatchesText && !bio?.trim()) return;
+    if (!usingPreset && enabled.bioMatchesText && !bio?.trim()) return;
     void submit({
       action: 'startCleaning',
       list,
+      startFrom,
       windowId: windowId ?? undefined,
       settings: {
         maxFollowers: selected('maxFollowers'),
@@ -146,8 +185,10 @@ export default function Popup({ displayMode }: { displayMode: DisplayMode }) {
         minPostAgeDays: selected('minPostAgeDays'),
         usernameDigits: selected('usernameDigits'),
         bioMatchesText: bio,
-        skipUntilUsername: selected('skipUntilUsername')?.trim() || null,
-        removeBlacklistedCountries: !!enabled.removeBlacklistedCountries,
+        skipUntilUsername: startFrom === 'top' ? selected('skipUntilUsername')?.trim() || null : null,
+        removeBlacklistedCountries: !usingPreset && !!enabled.removeBlacklistedCountries,
+        useCleanupPreset: usingPreset,
+        cleanupPreset: usingPreset ? validPreset : undefined,
         isDryRun
       }
     });
@@ -163,7 +204,7 @@ export default function Popup({ displayMode }: { displayMode: DisplayMode }) {
       // Open the sidebar in the click handler while user activation is still available.
       const preference: Promise<MessageResponse> = chrome.runtime.sendMessage({
         action: 'setDisplayMode', mode: nextMode, windowId,
-        draft: list && !active ? { list, draft: { values, enabled, isDryRun } } : undefined
+        draft: list && !active ? { list, draft: { values, enabled, isDryRun, useCleanupPreset: usingPreset, cleanupPreset: presetValues, startFrom } } : undefined
       });
       const openedSidebar = nextMode === 'sidebar'
         ? openSidebar(windowId).then(() => true, () => false)
@@ -249,6 +290,23 @@ export default function Popup({ displayMode }: { displayMode: DisplayMode }) {
             <p>{t(isFollowers ? 'removeFollowersMatchingRules' : 'unfollowAccountsMatchingRules')}</p>
           </section>
 
+          {viewportResult && (
+            <section className="checkpoints" aria-label={t('viewportResultTitle')}>
+              <h2>{t('viewportResultTitle')}</h2>
+              <div className="checkpoint" role="status">
+                <div>
+                  <strong>{t(viewportLabels[viewportResult.status] ?? 'viewportInterrupted')}</strong>
+                  <p>{t(
+                    'viewportResultCounts', String(viewportResult.kept + viewportResult.removed),
+                    String(viewportResult.kept),
+                    t(viewportResult.isDryRun ? 'previewMatched' : isFollowers ? 'removed' : 'unfollowed'),
+                    String(viewportResult.removed)
+                  )}</p>
+                </div>
+              </div>
+            </section>
+          )}
+
           {checkpoints.length > 0 && (
             <section className="checkpoints" aria-label={t('popupSavedTasks')}>
               <h2>{t('popupSavedTasks')}</h2>
@@ -277,8 +335,45 @@ export default function Popup({ displayMode }: { displayMode: DisplayMode }) {
           )}
 
           <form className="rules-form" onSubmit={event => { event.preventDefault(); handleStart(); }}>
-            <div className="rules-grid">
-              {rules.map(rule => {
+            {isFollowers && (
+              <div className="rule cleanup-preset">
+                <label className="rule-toggle">
+                  <input type="checkbox" checked={usingPreset} onChange={event => setPresetSelected(event.target.checked)} />
+                  <span>{t('cleanupPresetTitle')}</span>
+                </label>
+                {(validPreset || usingPreset) && (
+                  <small>
+                    {validPreset
+                      ? t('cleanupPresetSummary', String(validPreset.inactiveDays), String(validPreset.followersBelow), String(validPreset.followingAbove))
+                      : t('cleanupPresetInvalid')}
+                  </small>
+                )}
+                {usingPreset && (
+                  <div className="rules-grid">
+                    {cleanupFields.map(({ key, label }) => (
+                      <label key={key}>
+                        <span>{t(label)}</span>
+                        <input
+                          className="field"
+                          type="number"
+                          name={key}
+                          value={presetValues[key] ?? ''}
+                          min={cleanupPresetMinimums[key]}
+                          step={1}
+                          required
+                          onChange={event => {
+                            const value = event.target.valueAsNumber;
+                            setPresetDraft({ ...presetValues, [key]: Number.isFinite(value) ? value : null });
+                          }}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            {!usingPreset && <div className="rules-grid">
+              {rules.filter(rule => startFrom === 'top' || rule.key !== 'skipUntilUsername').map(rule => {
                 const checked = !!enabled[rule.key];
                 return (
                   <div className="rule" key={rule.key}>
@@ -324,9 +419,21 @@ export default function Popup({ displayMode }: { displayMode: DisplayMode }) {
                   </div>
                 );
               })}
-            </div>
+            </div>}
 
             <footer className="popup-actions">
+              <label className="start-position">
+                <span>{t('startPosition')}</span>
+                <select
+                  className="field"
+                  value={startFrom}
+                  onChange={event => setStartFrom(event.target.value === 'viewport' ? 'viewport' : 'top')}
+                >
+                  <option value="top">{t('startFromTop')}</option>
+                  <option value="viewport">{t('startFromViewport')}</option>
+                </select>
+              </label>
+              {startFrom === 'viewport' && <p className="action-hint">{t('viewportNoCheckpoint')}</p>}
               {!hasRules && <p className="action-hint">{t('enableRuleWarning')}</p>}
               {!isDryRun && <p className="notice notice-warning">{t(isFollowers ? 'removeFollowersWarning' : 'unfollowAccountsWarning')}</p>}
               <label className="run-mode">
@@ -336,7 +443,7 @@ export default function Popup({ displayMode }: { displayMode: DisplayMode }) {
                   <span>{t('popupTestRunHelp')}</span>
                 </span>
               </label>
-              <button className="button button-primary" id="start-btn" disabled={!hasRules || isSubmitting || (!!enabled.bioMatchesText && !values.bioMatchesText?.trim())}>
+              <button className="button button-primary" id="start-btn" disabled={!hasRules || isSubmitting || (usingPreset ? !validPreset : !!enabled.bioMatchesText && !values.bioMatchesText?.trim())}>
                 {t(hasCheckpoint ? 'startOver' : 'startCleaning')}
               </button>
             </footer>
@@ -366,7 +473,9 @@ export default function Popup({ displayMode }: { displayMode: DisplayMode }) {
             onClick={() => void submit({ action: 'pauseCleaning', runId: active.runId })}
             disabled={isSubmitting || active.isPausing}
           >
-            {t(active.isPausing ? 'pausingCleaning' : 'pauseCleaning')}
+            {t(active.progress
+              ? active.isPausing ? 'stoppingViewportRun' : 'stopViewportRun'
+              : active.isPausing ? 'pausingCleaning' : 'pauseCleaning')}
           </button>
         </section>
       )}

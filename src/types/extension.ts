@@ -1,3 +1,4 @@
+import type { CleanupPreset, CleanupPresetDraft } from '../data/cleanupPreset';
 import type { DisplayMode } from '../displayMode';
 
 export interface CleaningSettings {
@@ -10,14 +11,21 @@ export interface CleaningSettings {
   bioMatchesText: string | null;
   isDryRun: boolean;
   removeBlacklistedCountries: boolean;
+  useCleanupPreset?: boolean;
+  cleanupPreset?: CleanupPreset;
 }
 
-export type RuleValues = Omit<CleaningSettings, 'isDryRun' | 'removeBlacklistedCountries'>;
+export type RuleValues = Omit<CleaningSettings, 'isDryRun' | 'removeBlacklistedCountries' | 'useCleanupPreset' | 'cleanupPreset'>;
+
+export type CleaningStart = 'top' | 'viewport';
 
 export interface CleaningDraft {
   values: RuleValues;
-  enabled: Partial<Record<keyof Omit<CleaningSettings, 'isDryRun'>, boolean>>;
+  enabled: Partial<Record<keyof Omit<CleaningSettings, 'isDryRun' | 'useCleanupPreset' | 'cleanupPreset'>, boolean>>;
   isDryRun: boolean;
+  useCleanupPreset?: boolean;
+  cleanupPreset?: CleanupPresetDraft;
+  startFrom?: CleaningStart;
 }
 
 export interface DisplayDraft {
@@ -38,7 +46,7 @@ export interface CleaningRules extends CleaningSettings {
 }
 
 export type CleaningOutcome = 'kept' | 'removed';
-export type CleaningStatus = 'inProgress' | 'paused' | 'complete' | 'failed' | 'skipMissing' | 'retryRemaining';
+export type CleaningStatus = 'inProgress' | 'paused' | 'complete' | 'failed' | 'skipMissing' | 'retryRemaining' | 'viewportEmpty' | 'viewportLost';
 
 export interface CleaningCheckpoint {
   kept: number;
@@ -53,12 +61,24 @@ export interface CleaningJob extends CleaningCheckpoint {
   rules: CleaningRules;
 }
 
-export interface CleaningRun extends CleaningList {
+interface ActiveCleaningRun extends CleaningList {
   runId: string;
-  jobId: string;
   tabId: number;
   isDryRun: boolean;
   isPausing: boolean;
+}
+
+export type CleaningRun = ActiveCleaningRun & (
+  | { jobId: string; progress?: never }
+  | { jobId?: never; progress: CleaningCheckpoint }
+);
+
+export interface ViewportResult extends CleaningList {
+  tabId: number;
+  isDryRun: boolean;
+  kept: number;
+  removed: number;
+  status: Exclude<CleaningStatus, 'inProgress'>;
 }
 
 export interface CleaningState {
@@ -66,6 +86,7 @@ export interface CleaningState {
   list: CleaningList | null;
   active: (CleaningRun & CleaningCheckpoint) | null;
   checkpoints: (CleaningCheckpoint & { isDryRun: boolean })[];
+  viewportResult?: ViewportResult;
 }
 
 export interface FollowerStats {
@@ -97,7 +118,7 @@ export interface TechnicalSettings {
 }
 
 export type BackgroundMessage =
-  | { action: 'startCleaning'; list: CleaningList; settings: CleaningSettings; windowId?: number }
+  | { action: 'startCleaning'; list: CleaningList; settings: CleaningSettings; windowId?: number; startFrom?: CleaningStart }
   | { action: 'resumeCleaning'; list: CleaningList; isDryRun: boolean; windowId?: number }
   | { action: 'pauseCleaning'; runId: string }
   | { action: 'getCleaningState'; windowId?: number; displayMode?: DisplayMode }
@@ -112,6 +133,7 @@ export type StartCleaning = {
   runId: string;
   rules: CleaningRules;
   processed: string[];
+  startFrom: CleaningStart;
 };
 
 export type ContentMessage =

@@ -292,3 +292,34 @@ input[type="checkbox"] {
     grid-template-columns: 1fr;
   }
 }
+
+.cleanup-preset {
+  margin: 0 16px 10px;
+}
+
+.cleanup-preset small {
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.cleanup-preset .rules-grid {
+  margin: 0;
+  grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+}
+
+.cleanup-preset .rules-grid label {
+  display: grid;
+  align-content: end;
+  gap: 4px;
+}
+
+.start-position {
+  display: grid;
+  gap: 4px;
+}
+
+.start-position select {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+}

@@ -410,5 +410,81 @@
   },
   "displayModeError": {
     "message": "Could not switch display mode. Try again."
+  },
+  "cleanupPresetTitle": {
+    "message": "Clean up inactive and mass-following accounts"
+  },
+  "cleanupPresetSummary": {
+    "message": "Verified public activity at least $DAYS$ days ago, or fewer than $FOLLOWERS$ followers and more than $FOLLOWING$ followed accounts.",
+    "placeholders": {
+      "days": {
+        "content": "$1"
+      },
+      "followers": {
+        "content": "$2"
+      },
+      "following": {
+        "content": "$3"
+      }
+    }
+  },
+  "cleanupPresetInvalid": {
+    "message": "Enter whole numbers. Inactive days must be at least 1, and both account counts must be 0 or higher."
+  },
+  "startPosition": {
+    "message": "Starting point"
+  },
+  "startFromTop": {
+    "message": "Start at the top"
+  },
+  "startFromViewport": {
+    "message": "Start from the first visible account"
+  },
+  "viewportNoCheckpoint": {
+    "message": "This run skips checkpoint saving."
+  },
+  "viewportResultTitle": {
+    "message": "Current-view run result"
+  },
+  "viewportStopped": {
+    "message": "Stopped."
+  },
+  "viewportInterrupted": {
+    "message": "The run was interrupted."
+  },
+  "viewportRetryRemaining": {
+    "message": "Finished scanning. Some accounts could not be processed."
+  },
+  "viewportEmpty": {
+    "message": "No accounts are visible. Scroll to an account and try again."
+  },
+  "viewportLost": {
+    "message": "The list moved and the original starting position could not be restored."
+  },
+  "previewMatched": {
+    "message": "matched"
+  },
+  "viewportResultCounts": {
+    "message": "$PROCESSED$ processed · $KEPT$ kept · $COUNT$ $RESULT$",
+    "placeholders": {
+      "processed": {
+        "content": "$1"
+      },
+      "kept": {
+        "content": "$2"
+      },
+      "result": {
+        "content": "$3"
+      },
+      "count": {
+        "content": "$4"
+      }
+    }
+  },
+  "stopViewportRun": {
+    "message": "Stop"
+  },
+  "stoppingViewportRun": {
+    "message": "Stopping after this account…"
   }
 }

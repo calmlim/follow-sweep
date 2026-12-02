@@ -1,6 +1,8 @@
 import { AccountRow, CleaningOutcome, FollowerStats, ProfileData, StartCleaning, TechnicalSettings } from '../../types/extension';
+import { defaultCleanupPreset, type CleanupPreset } from '../../data/cleanupPreset';
 import { DEFAULT_TECHNICAL_SETTINGS } from '../../data/technicalSettings';
 import { applyRemoval, delay, findAccountElement, registerCleaningRunner, runCleaningList } from './cleaningRunner';
+import { isProfilePage, readPublicActivityAge } from './profileActivity';
 
 class FollowerCleaner {
   private maxFollowers: number | null = null;
@@ -24,16 +26,11 @@ class FollowerCleaner {
     });
   }
 
-  private parseCount(text: string): number {
-    if (!text) return 0;
+  private parseCount(text: string): number | null {
+    const cleanText = text.trim().replace(/,/g, '').toUpperCase();
+    const match = cleanText.match(/^(\d+(?:\.\d+)?)\s*([KMB])?$/);
 
-    const cleanText = text.replace(/,/g, '').toUpperCase();
-    const match = cleanText.match(/^([\d.]+)\s*([KMB])?$/);
-
-    if (!match) {
-      console.log("Could not parse count format:", text);
-      return 0;
-    }
+    if (!match) return null;
 
     const [, numStr, suffix] = match;
     const num = parseFloat(numStr);
@@ -46,7 +43,7 @@ class FollowerCleaner {
     }
   }
 
-  private async hoverAndGetStats(followerElement: Element): Promise<FollowerStats | null> {
+  private async hoverAndGetStats(followerElement: Element): Promise<(FollowerStats & { countsVerified: boolean }) | null> {
     const linkElement = followerElement.querySelector('a[href^="/"]') as HTMLAnchorElement;
     if (!linkElement) {
       console.log("Link element for stats hovering not found for a follower");
@@ -89,8 +86,14 @@ class FollowerCleaner {
     const followingElement = miniProfile.querySelector('a[href$="/following"] span span, a[href*="/following"] span span') as HTMLElement;
     const followersElement = miniProfile.querySelector('a[href$="/verified_followers"] span span, a[href$="/followers"] span span, a[href*="/followers"] span span') as HTMLElement;
 
-    const following = followingElement ? this.parseCount(followingElement.textContent || '') : 0;
-    const followers = followersElement ? this.parseCount(followersElement.textContent || '') : 0;
+    const following = this.parseCount(followingElement?.textContent ?? '');
+    const followers = this.parseCount(followersElement?.textContent ?? '');
+    const profilePath = '/' + username.toLowerCase();
+    const followingPath = followingElement?.closest('a')?.pathname.toLowerCase();
+    const followersPath = followersElement?.closest('a')?.pathname.toLowerCase();
+    const countsVerified = following !== null && followers !== null
+      && followingPath === profilePath + '/following'
+      && (followersPath === profilePath + '/followers' || followersPath === profilePath + '/verified_followers');
 
     // Extract bio text
     let bio = '';
@@ -133,7 +136,7 @@ class FollowerCleaner {
     }
 
     console.log(`Stats retrieved for ${username}: followers=${followers}, following=${following}${bio ? ', bio=' + bio.substring(0, 50) + '...' : ''}`);
-    return { username, followers, following, bio };
+    return { username, followers: followers ?? 0, following: following ?? 0, bio, countsVerified };
   }
 
   private async navigateToProfile(username: string): Promise<boolean> {
@@ -141,7 +144,7 @@ class FollowerCleaner {
     if (profileLink) {
       profileLink.click();
       await delay(this.settings.profileLoadDelay);
-      return true;
+      return isProfilePage(username);
     }
     console.error(`Couldn't find profile link for ${username}`);
     return false;
@@ -372,7 +375,7 @@ class FollowerCleaner {
     }
   }
 
-  private async collectProfileData(): Promise<ProfileData | null> {
+  private async collectProfileData(username: string): Promise<ProfileData | null> {
     const followersElement = document.querySelector('a[href$="/verified_followers"] span span') as HTMLElement;
     const followingElement = document.querySelector('a[href$="/following"] span span') as HTMLElement;
     const headerBar = document.querySelector('button[data-testid="app-bar-back"]')?.parentElement?.parentElement;
@@ -404,94 +407,16 @@ class FollowerCleaner {
       postsElement = findLeafElements(headerBar).find(el => /^[\d,.]+\s*post$/i.test(el.textContent?.trim() || ''));
     }
 
-    const followers = this.parseCount(followersElement?.textContent || '');
-    const following = this.parseCount(followingElement?.textContent || '');
+    const followers = this.parseCount(followersElement?.textContent ?? '') ?? 0;
+    const following = this.parseCount(followingElement?.textContent ?? '') ?? 0;
     const posts = postsElement ? this.parseCount((postsElement.textContent || '').split(' ')[0]) : null;
     const ratio = following > 0 ? (followers / following).toFixed(2) : 'N/A';
 
-    let latestPostAgeDays: number | null = null;
-    if (this.minPostAgeDays !== null) {
-      const lastTweetDate = await this.getLastTweetDate();
-      if (lastTweetDate) {
-        const now = new Date();
-        const diffTime = Math.abs(now.getTime() - lastTweetDate.getTime());
-        latestPostAgeDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-        console.log(`Latest post age days: ${latestPostAgeDays}`);
-        if (latestPostAgeDays > this.minPostAgeDays) {
-          console.log(`checking replies to see if there are more recent posts`);
-          const lastReplyDate = await this.getLastReplyDate();
-          if (lastReplyDate) {
-            const diffTime = Math.abs(now.getTime() - lastReplyDate.getTime());
-            latestPostAgeDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-            console.log(`Latest reply age days: ${latestPostAgeDays}`);
-          }
-        }
-      }
-    }
+    const latestPostAgeDays = this.minPostAgeDays === null
+      ? null
+      : await readPublicActivityAge(username, this.minPostAgeDays);
 
-    return { username: '', followers, following, posts, ratio, latestPostAgeDays: latestPostAgeDays || null };
-  }
-
-  private async getLastTweetDate(): Promise<Date | null> {
-    let attempts = 0;
-    const maxAttempts = 5;
-    const delayMs = 1000;
-
-    while (attempts < maxAttempts) {
-      const timeElements = document.querySelectorAll([
-        'article time[datetime]',
-        'div[data-testid="cellInnerDiv"] time[datetime]',
-        'article a[href*="/status/"] time'
-      ].join(',')) as NodeListOf<HTMLTimeElement>;
-
-      if (timeElements && timeElements.length > 0) {
-        const sortedTimeElements = Array.from(timeElements).sort((a, b) => {
-          const dateA = new Date(a.getAttribute('datetime') || '');
-          const dateB = new Date(b.getAttribute('datetime') || '');
-          return dateB.getTime() - dateA.getTime();
-        });
-
-        const timeElement = sortedTimeElements[0];
-        const dateStr = timeElement.getAttribute('datetime');
-        if (dateStr) {
-          return new Date(dateStr);
-        }
-      }
-
-      await delay(delayMs);
-      attempts++;
-    }
-
-    console.warn('Followers: Failed to find tweet dates after multiple attempts - using 10 years old date');
-    return new Date('2015-01-01');
-  }
-
-  private async getLastReplyDate(): Promise<Date | null> {
-    // navigate to the replies page
-    const repliesLink = document.querySelector('a[href$="/with_replies"]') as HTMLAnchorElement;
-    if (repliesLink) {
-      repliesLink.click();
-      await delay(3500);
-    }
-
-    // get the last reply date
-    const replyElements = document.querySelectorAll('article[data-testid="tweet"] time[datetime]') as NodeListOf<HTMLTimeElement>;
-    if (replyElements && replyElements.length > 0) {
-      const sortedReplyElements = Array.from(replyElements).sort((a, b) => {
-        const dateA = new Date(a.getAttribute('datetime') || '');
-        const dateB = new Date(b.getAttribute('datetime') || '');
-        return dateB.getTime() - dateA.getTime();
-      });
-
-      window.history.back();
-      await delay(2000);
-
-      return sortedReplyElements[0].getAttribute('datetime') ? new Date(sortedReplyElements[0].getAttribute('datetime')!) : null;
-    }
-    window.history.back();
-    await delay(2000);
-    console.warn('Followers: Failed to find reply dates after multiple attempts - using 10 years old date');
-    return new Date('2015-01-01');
+    return { username: '', followers, following, posts, ratio, latestPostAgeDays };
   }
 
   public async removeFollower(username: string): Promise<boolean> {
@@ -642,7 +567,7 @@ class FollowerCleaner {
         return 'kept';
       }
 
-      profileData = await this.collectProfileData();
+      profileData = await this.collectProfileData(username);
 
       if (!profileData) {
         console.log(`Failed to collect profile data for ${username}`);
@@ -676,7 +601,33 @@ class FollowerCleaner {
       (this.minPostAgeDays !== null && profileData.latestPostAgeDays !== null && profileData.latestPostAgeDays >= this.minPostAgeDays) ||
       (this.bioMatchesText !== null && profileData.bio && profileData.bio.toLowerCase().includes(this.bioMatchesText.toLowerCase()));
 
-    const outcome = shouldRemove ? await remove() : 'kept';
+    const outcome = shouldRemove ? await remove()
+      : this.minPostAgeDays !== null && profileData.latestPostAgeDays === null ? undefined : 'kept';
+    await delay(this.settings.actionDelay);
+    return outcome;
+  }
+
+  private async processPresetFollower({ element, username }: AccountRow, preset: CleanupPreset): Promise<CleaningOutcome | undefined> {
+    const remove = () => applyRemoval(this.isDryRun, username, () => this.removeFollower(username));
+    const stats = await this.hoverAndGetStats(element);
+    if (stats?.countsVerified && stats.username.toLowerCase() === username.toLowerCase()
+        && stats.followers < preset.followersBelow && stats.following > preset.followingAbove) {
+      console.log(`Preset: ${username} meets the low follower and high following thresholds`);
+      return remove();
+    }
+
+    if (!await this.navigateToProfile(username)) return;
+    if (this.isProtectedAccount()) {
+      await this.navigateBack();
+      return 'kept';
+    }
+
+    const activityAge = await readPublicActivityAge(username, preset.inactiveDays);
+    if (!isProfilePage(username)) throw new Error('Profile changed while checking activity');
+    await this.navigateBack();
+    if (activityAge === null) return;
+
+    const outcome = activityAge >= preset.inactiveDays ? await remove() : 'kept';
     await delay(this.settings.actionDelay);
     return outcome;
   }
@@ -694,7 +645,9 @@ class FollowerCleaner {
     this.blacklistedCountries = new Set(rules.blacklistedCountries);
     this.usernamesToRemove = new Set(rules.usernamesToRemove);
 
-    return runCleaningList(request, this.settings, signal, account => this.processFollower(account));
+    return runCleaningList(request, this.settings, signal, account =>
+      rules.useCleanupPreset ? this.processPresetFollower(account, rules.cleanupPreset ?? defaultCleanupPreset) : this.processFollower(account)
+    );
   }
 }
 

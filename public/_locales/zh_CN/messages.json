@@ -410,5 +410,81 @@
   },
   "displayModeError": {
     "message": "无法切换显示模式，请重试。"
+  },
+  "cleanupPresetTitle": {
+    "message": "清理长期沉默和疑似刷量的粉丝"
+  },
+  "cleanupPresetSummary": {
+    "message": "公开活动确认距今至少 $DAYS$ 天，或粉丝少于 $FOLLOWERS$ 且关注多于 $FOLLOWING$。",
+    "placeholders": {
+      "days": {
+        "content": "$1"
+      },
+      "followers": {
+        "content": "$2"
+      },
+      "following": {
+        "content": "$3"
+      }
+    }
+  },
+  "cleanupPresetInvalid": {
+    "message": "请输入整数。未活跃天数至少为 1，粉丝数和关注数阈值至少为 0。"
+  },
+  "startPosition": {
+    "message": "起点"
+  },
+  "startFromTop": {
+    "message": "从列表开头开始"
+  },
+  "startFromViewport": {
+    "message": "从当前可见的第一个账号开始"
+  },
+  "viewportNoCheckpoint": {
+    "message": "本次运行不保存断点。"
+  },
+  "viewportResultTitle": {
+    "message": "从当前页面运行的结果"
+  },
+  "viewportStopped": {
+    "message": "已停止。"
+  },
+  "viewportInterrupted": {
+    "message": "本次运行中断。"
+  },
+  "viewportRetryRemaining": {
+    "message": "扫描结束，有些账号未能处理。"
+  },
+  "viewportEmpty": {
+    "message": "当前没有可见账号。滚动到账号后重试。"
+  },
+  "viewportLost": {
+    "message": "列表发生变化，无法回到原来的起点。"
+  },
+  "previewMatched": {
+    "message": "试运行命中"
+  },
+  "viewportResultCounts": {
+    "message": "已处理 $PROCESSED$ 个 · 保留 $KEPT$ 个 · $RESULT$ $COUNT$ 个",
+    "placeholders": {
+      "processed": {
+        "content": "$1"
+      },
+      "kept": {
+        "content": "$2"
+      },
+      "result": {
+        "content": "$3"
+      },
+      "count": {
+        "content": "$4"
+      }
+    }
+  },
+  "stopViewportRun": {
+    "message": "停止"
+  },
+  "stoppingViewportRun": {
+    "message": "正在停止…"
   }
 }

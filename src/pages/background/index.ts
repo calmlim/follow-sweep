@@ -1,8 +1,9 @@
 import { t } from '../../i18n';
 import type { DisplayMode } from '../../displayMode';
+import { cleanupPresetStorageKey, defaultCleanupPreset, isCleanupPreset } from '../../data/cleanupPreset';
 import { accountNamePattern, cleaningJobKey, getCleaningList } from '../../data/cleaningList';
 import type {
-  BackgroundMessage, CleaningCheckpoint, CleaningJob, CleaningList, CleaningRules, CleaningRun, CleaningState, ContentMessage, MessageResponse
+  BackgroundMessage, CleaningCheckpoint, CleaningJob, CleaningList, CleaningRules, CleaningRun, CleaningState, ContentMessage, MessageResponse, ViewportResult
 } from '../../types/extension';
 import { getJob, getProcessedAccounts, saveAccount, saveJob } from './cleaningProgress';
 import { changeDisplayMode, registerDisplayMode, takeDisplayDraft } from './displayMode';
@@ -10,6 +11,24 @@ import { changeDisplayMode, registerDisplayMode, takeDisplayDraft } from './disp
 registerDisplayMode();
 
 const activeRunKey = 'activeCleaningRun';
+const viewportResultKey = 'lastViewportResult';
+
+function initialProgress(): CleaningCheckpoint {
+  return { kept: 0, removed: 0, lastUsername: null, status: 'inProgress' };
+}
+
+async function finishViewportRun(run: CleaningRun & { progress: CleaningCheckpoint }, status: ViewportResult['status']): Promise<void> {
+  const result: ViewportResult = {
+    owner: run.owner,
+    pageType: run.pageType,
+    tabId: run.tabId,
+    isDryRun: run.isDryRun,
+    kept: run.progress.kept,
+    removed: run.progress.removed,
+    status
+  };
+  await chrome.storage.session.set({ [viewportResultKey]: result });
+}
 
 async function getRun(): Promise<CleaningRun | undefined> {
   return (await chrome.storage.session.get(activeRunKey))[activeRunKey] as CleaningRun | undefined;
@@ -30,6 +49,7 @@ async function getLiveRun(): Promise<CleaningRun | undefined> {
   if (!run || await contactRunner(run, 'probe')) return run;
 
   await chrome.storage.session.remove(activeRunKey);
+  if (run.progress) await finishViewportRun(run, 'failed');
   return undefined;
 }
 
@@ -59,9 +79,12 @@ async function getTabList(tab?: chrome.tabs.Tab): Promise<CleaningList | null> {
 }
 
 async function getState(windowId?: number, displayMode?: DisplayMode): Promise<CleaningState> {
-  const list = await getTabList(await getActiveTab(windowId));
+  const tab = await getActiveTab(windowId);
+  const list = await getTabList(tab);
   const run = await getLiveRun();
-  const activeJob = run && await getJob(cleaningJobKey(run, run.isDryRun));
+  const activeJob = run?.jobId ? await getJob(cleaningJobKey(run, run.isDryRun)) : undefined;
+  const activeProgress = run?.progress ?? (activeJob && activeJob.id === run?.jobId ? summarizeJob(activeJob) : null);
+  const recent = (await chrome.storage.session.get(viewportResultKey))[viewportResultKey] as ViewportResult | undefined;
   const checkpoints: CleaningState['checkpoints'] = [];
 
   if (list) {
@@ -74,8 +97,10 @@ async function getState(windowId?: number, displayMode?: DisplayMode): Promise<C
   return {
     list,
     draft: displayMode && windowId !== undefined ? await takeDisplayDraft(windowId, displayMode, list) : undefined,
-    active: run && activeJob?.id === run.jobId ? { ...run, ...summarizeJob(activeJob) } : null,
-    checkpoints
+    active: run && activeProgress ? { ...run, ...activeProgress } : null,
+    checkpoints,
+    viewportResult: recent && recent.tabId === tab?.id && recent.owner === list?.owner
+      && recent.pageType === list?.pageType ? recent : undefined
   };
 }
 
@@ -93,8 +118,9 @@ async function startRun(
   }
 
   const isDryRun = request.action === 'resumeCleaning' ? request.isDryRun : request.settings.isDryRun;
+  const fromViewport = request.action === 'startCleaning' && request.startFrom === 'viewport';
   const key = cleaningJobKey(list, isDryRun);
-  const previous = await getJob(key);
+  const previous = fromViewport ? undefined : await getJob(key);
   let job: CleaningJob;
   let processed: string[] = [];
 
@@ -106,16 +132,26 @@ async function startRun(
     const storage = await chrome.storage.local.get(['usernamesToRemove', 'blacklistedCountries']);
     const rules: CleaningRules = {
       ...request.settings,
+      skipUntilUsername: fromViewport ? null : request.settings.skipUntilUsername,
       usernamesToRemove: [...new Set<string>((storage.usernamesToRemove || '').split(/[\s,]+/).filter(Boolean))],
       blacklistedCountries: request.settings.removeBlacklistedCountries ? storage.blacklistedCountries ?? [] : []
     };
-    job = { key, id: crypto.randomUUID(), rules, kept: 0, removed: 0, lastUsername: null, status: 'inProgress' };
+    job = { key, id: crypto.randomUUID(), rules, ...initialProgress() };
+  }
+
+  const preset = job.rules.cleanupPreset === undefined ? defaultCleanupPreset : job.rules.cleanupPreset;
+  if (job.rules.useCleanupPreset) {
+    if (!isCleanupPreset(preset)) return { error: t('cleanupPresetInvalid') };
+    job.rules = { ...job.rules, cleanupPreset: preset };
   }
 
   const run: CleaningRun = {
-    ...list, isDryRun, tabId: tab.id, jobId: job.id, runId: crypto.randomUUID(), isPausing: false
+    ...list, isDryRun, tabId: tab.id, runId: crypto.randomUUID(), isPausing: false,
+    ...(fromViewport ? { progress: initialProgress() } : { jobId: job.id })
   };
-  const message: ContentMessage = { action: 'start', list, runId: run.runId, rules: job.rules, processed };
+  const message: ContentMessage = {
+    action: 'start', list, runId: run.runId, rules: job.rules, processed, startFrom: fromViewport ? 'viewport' : 'top'
+  };
   const startError = t(list.pageType === 'followers' ? 'cannotStartOnFollowersPage' : 'cannotStartOnFollowingPage');
 
   await chrome.storage.session.set({ [activeRunKey]: run });
@@ -132,11 +168,19 @@ async function startRun(
 
   try {
     // The content script waits for a queued confirmation before touching the list.
-    await saveJob(job, previous?.id !== job.id ? previous?.id : undefined);
+    if (!fromViewport) await saveJob(job, previous?.id !== job.id ? previous?.id : undefined);
   } catch (error) {
     await contactRunner(run, 'pause');
     await chrome.storage.session.remove(activeRunKey);
     throw error;
+  }
+
+  await chrome.storage.session.remove(viewportResultKey)
+    .catch(error => console.error('Could not clear the previous viewport result', error));
+
+  if (request.action === 'startCleaning' && job.rules.useCleanupPreset) {
+    await chrome.storage.local.set({ [cleanupPresetStorageKey]: preset })
+      .catch(error => console.error('Could not remember cleanup preset', error));
   }
 
   return { success: true };
@@ -148,6 +192,25 @@ async function updateRun(
 ): Promise<MessageResponse> {
   const run = await getRun();
   if (!run || run.runId !== request.runId || run.tabId !== tabId) return { success: false };
+
+  if (run.progress) {
+    if (request.action === 'finishCleaning') {
+      try {
+        await finishViewportRun(run, request.status);
+      } finally {
+        await chrome.storage.session.remove(activeRunKey);
+      }
+    } else if (request.action === 'updateProgress') {
+      if (!accountNamePattern.test(request.username)) return { success: false };
+      const progress = {
+        ...run.progress,
+        [request.outcome]: run.progress[request.outcome] + 1,
+        lastUsername: request.username
+      };
+      await chrome.storage.session.set({ [activeRunKey]: { ...run, progress } });
+    }
+    return { success: true };
+  }
 
   if (request.action === 'finishCleaning') {
     try {

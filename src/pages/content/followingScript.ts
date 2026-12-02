@@ -1,6 +1,7 @@
 import { AccountRow, CleaningOutcome, FollowerStats, ProfileData, StartCleaning, TechnicalSettings } from '../../types/extension';
 import { DEFAULT_TECHNICAL_SETTINGS } from '../../data/technicalSettings';
 import { applyRemoval, delay, findAccountElement, registerCleaningRunner, runCleaningList } from './cleaningRunner';
+import { isProfilePage, readPublicActivityAge } from './profileActivity';
 
 class FollowingCleaner {
     private maxFollowers: number | null = null;
@@ -141,7 +142,7 @@ class FollowingCleaner {
         if (profileLink) {
             profileLink.click();
             await delay(this.settings.profileLoadDelay);
-            return true;
+            return isProfilePage(username);
         }
         console.error(`Couldn't find profile link for ${username}`);
         return false;
@@ -337,7 +338,7 @@ class FollowingCleaner {
         await delay(this.settings.hoverDelay);
     }
 
-    private async collectProfileData(): Promise<ProfileData | null> {
+    private async collectProfileData(username: string): Promise<ProfileData | null> {
         const followersElement = document.querySelector('a[href$="/verified_followers"] span span') as HTMLElement;
         const followingElement = document.querySelector('a[href$="/following"] span span') as HTMLElement;
         const headerBar = document.querySelector('button[data-testid="app-bar-back"]')?.parentElement?.parentElement;
@@ -374,89 +375,11 @@ class FollowingCleaner {
         const posts = postsElement ? this.parseCount((postsElement.textContent || '').split(' ')[0]) : null;
         const ratio = following > 0 ? (followers / following).toFixed(2) : 'N/A';
 
-        let latestPostAgeDays: number | null = null;
-        if (this.minPostAgeDays !== null) {
-            const lastTweetDate = await this.getLastTweetDate();
-            if (lastTweetDate) {
-                const now = new Date();
-                const diffTime = Math.abs(now.getTime() - lastTweetDate.getTime());
-                latestPostAgeDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-                console.log(`Latest post age days: ${latestPostAgeDays}`);
-                if (latestPostAgeDays > this.minPostAgeDays) {
-                    console.log(`checking replies to see if there are more recent posts`);
-                    const lastReplyDate = await this.getLastReplyDate();
-                    if (lastReplyDate) {
-                        const diffTime = Math.abs(now.getTime() - lastReplyDate.getTime());
-                        latestPostAgeDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-                        console.log(`Latest reply age days: ${latestPostAgeDays}`);
-                    }
-                }
-            }
-        }
+        const latestPostAgeDays = this.minPostAgeDays === null
+          ? null
+          : await readPublicActivityAge(username, this.minPostAgeDays);
 
-        return { username: '', followers, following, posts, ratio, latestPostAgeDays: latestPostAgeDays || null };
-    }
-
-    private async getLastTweetDate(): Promise<Date | null> {
-        let attempts = 0;
-        const maxAttempts = 5;
-        const delayMs = 1000;
-
-        while (attempts < maxAttempts) {
-            const timeElements = document.querySelectorAll([
-                'article time[datetime]',
-                'div[data-testid="cellInnerDiv"] time[datetime]',
-                'article a[href*="/status/"] time'
-            ].join(',')) as NodeListOf<HTMLTimeElement>;
-
-            if (timeElements && timeElements.length > 0) {
-                const sortedTimeElements = Array.from(timeElements).sort((a, b) => {
-                    const dateA = new Date(a.getAttribute('datetime') || '');
-                    const dateB = new Date(b.getAttribute('datetime') || '');
-                    return dateB.getTime() - dateA.getTime();
-                });
-
-                const timeElement = sortedTimeElements[0];
-                const dateStr = timeElement.getAttribute('datetime');
-                if (dateStr) {
-                    return new Date(dateStr);
-                }
-            }
-
-            await delay(delayMs);
-            attempts++;
-        }
-
-        console.warn('Following: Failed to find tweet dates after multiple attempts - using 10 years old date');
-        return new Date('2015-01-01');
-    }
-
-    private async getLastReplyDate(): Promise<Date | null> {
-        // navigate to the replies page
-        const repliesLink = document.querySelector('a[href$="/with_replies"]') as HTMLAnchorElement;
-        if (repliesLink) {
-            repliesLink.click();
-            await delay(3500);
-        }
-
-        // get the last reply date
-        const replyElements = document.querySelectorAll('article[data-testid="tweet"] time[datetime]') as NodeListOf<HTMLTimeElement>;
-        if (replyElements && replyElements.length > 0) {
-            const sortedReplyElements = Array.from(replyElements).sort((a, b) => {
-                const dateA = new Date(a.getAttribute('datetime') || '');
-                const dateB = new Date(b.getAttribute('datetime') || '');
-                return dateB.getTime() - dateA.getTime();
-            });
-
-            window.history.back();
-            await delay(2000);
-
-            return sortedReplyElements[0].getAttribute('datetime') ? new Date(sortedReplyElements[0].getAttribute('datetime')!) : null;
-        }
-        window.history.back();
-        await delay(2000);
-        console.warn('Following: Failed to find reply dates after multiple attempts - using 10 years old date');
-        return new Date('2015-01-01');
+        return { username: '', followers, following, posts, ratio, latestPostAgeDays };
     }
 
     private async navigateBackFromAboutPage(): Promise<void> {
@@ -690,7 +613,7 @@ class FollowingCleaner {
                 return 'kept';
             }
 
-            profileData = await this.collectProfileData();
+            profileData = await this.collectProfileData(username);
 
             if (!profileData) {
                 console.log(`Failed to collect profile data for ${username}`);
@@ -724,7 +647,8 @@ class FollowingCleaner {
             (this.minPostAgeDays !== null && profileData.latestPostAgeDays !== null && profileData.latestPostAgeDays >= this.minPostAgeDays) ||
             (this.bioMatchesText !== null && profileData.bio && profileData.bio.toLowerCase().includes(this.bioMatchesText.toLowerCase()));
 
-        const outcome = shouldRemove ? await remove() : 'kept';
+        const outcome = shouldRemove ? await remove()
+          : this.minPostAgeDays !== null && profileData.latestPostAgeDays === null ? undefined : 'kept';
         await delay(this.settings.actionDelay);
         return outcome;
     }

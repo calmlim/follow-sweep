@@ -22,10 +22,22 @@ export function findAccountElement(username: string): Element | undefined {
   return Array.from(accountElements()).find(element => element.querySelector(`a[href="/${username}"]`));
 }
 
-function* visibleAccounts(): Generator<AccountRow> {
+function* visibleAccounts(fromViewport: boolean): Generator<AccountRow> {
   for (const element of accountElements()) {
     const rect = element.getBoundingClientRect();
-    if (rect.top < 0 || rect.bottom > window.innerHeight || rect.height === 0) continue;
+    if (rect.height === 0 || rect.bottom <= 0 || rect.top >= window.innerHeight) continue;
+    if (!fromViewport && (rect.top < 0 || rect.bottom > window.innerHeight)) continue;
+    if (fromViewport) {
+      const left = Math.max(0, rect.left);
+      const right = Math.min(window.innerWidth, rect.right);
+      const bottom = Math.min(window.innerHeight, rect.bottom);
+      const top = Math.max(0, rect.top);
+      const visible = right > left && element.contains(document.elementFromPoint(
+        (left + right) / 2,
+        bottom - Math.min(1, (bottom - top) / 2)
+      ));
+      if (!visible) continue;
+    }
 
     const username = element.querySelector('a[href^="/"][role="link"]')?.getAttribute('href')?.slice(1);
     if (username && accountNamePattern.test(username)) yield { element, username };
@@ -38,20 +50,23 @@ async function report(message: BackgroundMessage): Promise<void> {
 }
 
 export async function runCleaningList(
-  { list, runId, rules, processed }: StartCleaning,
+  { list, runId, rules, processed, startFrom }: StartCleaning,
   settings: TechnicalSettings,
   signal: AbortSignal,
   process: (account: AccountRow) => Promise<CleaningOutcome | undefined>
 ): Promise<RunResult> {
+  const fromViewport = startFrom === 'viewport';
   const visited = new Set(processed);
-  let skipUntil = rules.skipUntilUsername?.trim().toLowerCase();
+  let skipUntil = fromViewport ? undefined : rules.skipUntilUsername?.trim().toLowerCase();
   const maxEmptyReads = Math.max(1, settings.maxFollowerAttempts || DEFAULT_TECHNICAL_SETTINGS.maxFollowerAttempts);
   const maxStalledScrolls = Math.max(1, settings.maxScrollAttempts || DEFAULT_TECHNICAL_SETTINGS.maxScrollAttempts);
   let retryRemaining = false;
   let emptyReads = 0;
   let stalled = 0;
 
-  window.scrollTo(0, 0);
+  const viewportStart = fromViewport ? window.scrollY : 0;
+  let waitingForFirstAccount = fromViewport;
+  if (!fromViewport) window.scrollTo(0, 0);
   await delay(settings.scrollDelay);
 
   while (!signal.aborted) {
@@ -61,9 +76,17 @@ export async function runCleaningList(
       if (!onTargetList(list)) throw new Error('Cleaning list is no longer open');
     }
 
+    // Returning from a profile can reset the list's scroll position.
+    if (fromViewport && window.scrollY + 1 < viewportStart) {
+      window.scrollTo({ top: viewportStart, behavior: 'instant' });
+      await delay(settings.scrollDelay);
+      if (signal.aborted) break;
+      if (window.scrollY + 1 < viewportStart) return 'viewportLost';
+    }
+
     let next: AccountRow | undefined;
     let hasVisibleAccounts = false;
-    for (const row of visibleAccounts()) {
+    for (const row of visibleAccounts(fromViewport)) {
       hasVisibleAccounts = true;
       const username = row.username.toLowerCase();
       if (skipUntil) {
@@ -76,6 +99,7 @@ export async function runCleaningList(
     }
 
     if (next) {
+      waitingForFirstAccount = false;
       stalled = 0;
       visited.add(next.username.toLowerCase());
       const outcome = await process(next);
@@ -86,6 +110,8 @@ export async function runCleaningList(
       }
       continue;
     }
+
+    if (waitingForFirstAccount && emptyReads + 1 >= maxEmptyReads) return 'viewportEmpty';
 
     if (hasVisibleAccounts) {
       emptyReads = 0;
