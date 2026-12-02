@@ -12,6 +12,7 @@ FollowSweep is a Chrome and Firefox extension for cleaning up your X followers a
 - **Dry run** – Preview which accounts would be removed without making changes.
 - **Pause and resume** – Save progress locally by list owner, list type, and run mode. Reopen the same list to resume with the saved rules. The extension scrolls through the list and skips accounts already processed for that task.
 - **Blacklisted countries** – Optionally exclude accounts by location.
+- **Popup and side panel** – Use the header button to switch views. The toolbar icon remembers your choice.
 - **Chrome and Firefox** – Build for either browser from the same codebase.
 - **Localized interface** – The extension follows your browser’s display language. English and Simplified Chinese are available, with English as the fallback.
 

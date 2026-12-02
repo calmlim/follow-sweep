@@ -1,9 +1,13 @@
 import { t } from '../../i18n';
+import type { DisplayMode } from '../../displayMode';
 import { accountNamePattern, cleaningJobKey, getCleaningList } from '../../data/cleaningList';
 import type {
-  BackgroundMessage, CleaningCheckpoint, CleaningJob, CleaningRules, CleaningRun, CleaningState, ContentMessage, MessageResponse
+  BackgroundMessage, CleaningCheckpoint, CleaningJob, CleaningList, CleaningRules, CleaningRun, CleaningState, ContentMessage, MessageResponse
 } from '../../types/extension';
 import { getJob, getProcessedAccounts, saveAccount, saveJob } from './cleaningProgress';
+import { changeDisplayMode, registerDisplayMode, takeDisplayDraft } from './displayMode';
+
+registerDisplayMode();
 
 const activeRunKey = 'activeCleaningRun';
 
@@ -33,9 +37,29 @@ function summarizeJob({ kept, removed, lastUsername, status }: CleaningJob): Cle
   return { kept, removed, lastUsername, status };
 }
 
-async function getState(): Promise<CleaningState> {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  const list = getCleaningList(tab?.url);
+async function getActiveTab(windowId?: number): Promise<chrome.tabs.Tab | undefined> {
+  const [tab] = await chrome.tabs.query(windowId === undefined
+    ? { active: true, currentWindow: true }
+    : { active: true, windowId });
+  return tab;
+}
+
+async function getTabList(tab?: chrome.tabs.Tab): Promise<CleaningList | null> {
+  if (tab?.url) return getCleaningList(tab.url);
+  if (tab?.id === undefined) return null;
+
+  // A persistent sidebar can open a tab without an activeTab permission grant.
+  try {
+    const message: ContentMessage = { action: 'getCleaningList' };
+    const response: { list: CleaningList | null } | undefined = await chrome.tabs.sendMessage(tab.id, message);
+    return response?.list ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function getState(windowId?: number, displayMode?: DisplayMode): Promise<CleaningState> {
+  const list = await getTabList(await getActiveTab(windowId));
   const run = await getLiveRun();
   const activeJob = run && await getJob(cleaningJobKey(run, run.isDryRun));
   const checkpoints: CleaningState['checkpoints'] = [];
@@ -49,6 +73,7 @@ async function getState(): Promise<CleaningState> {
 
   return {
     list,
+    draft: displayMode && windowId !== undefined ? await takeDisplayDraft(windowId, displayMode, list) : undefined,
     active: run && activeJob?.id === run.jobId ? { ...run, ...summarizeJob(activeJob) } : null,
     checkpoints
   };
@@ -59,10 +84,10 @@ async function startRun(
 ): Promise<MessageResponse> {
   if (await getLiveRun()) return { error: t('cleaningAlreadyRunning') };
 
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const tab = await getActiveTab(request.windowId);
   if (tab?.id === undefined) return { error: t('noActiveTab') };
 
-  const list = getCleaningList(tab.url);
+  const list = await getTabList(tab);
   if (list?.owner !== request.list.owner || list.pageType !== request.list.pageType) {
     return { error: t(request.list.pageType === 'followers' ? 'openFollowersPage' : 'openFollowingPage') };
   }
@@ -148,7 +173,9 @@ async function handleMessage(
 ): Promise<CleaningState | MessageResponse> {
   switch (request.action) {
     case 'getCleaningState':
-      return getState();
+      return getState(request.windowId, request.displayMode);
+    case 'setDisplayMode':
+      return changeDisplayMode(request.mode, request.windowId, request.draft);
     case 'startCleaning':
     case 'resumeCleaning':
       return startRun(request);

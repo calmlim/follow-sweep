@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { BackgroundMessage, CleaningSettings, CleaningState, MessageResponse } from '../../types/extension';
+import type { BackgroundMessage, CleaningDraft, CleaningState, MessageResponse, RuleValues } from '../../types/extension';
+import { firefoxSidebar, openSidebar, supportsSidebar, type DisplayMode } from '../../displayMode';
 import { t, type MessageKey } from '../../i18n';
 import './popup.css';
 
@@ -11,7 +12,6 @@ const checkpointLabels: Partial<Record<CleaningState['checkpoints'][number]['sta
   retryRemaining: 'checkpointRetryRemaining'
 };
 
-type RuleValues = Omit<CleaningSettings, 'isDryRun' | 'removeBlacklistedCountries'>;
 type NumericRule = Exclude<keyof RuleValues, 'bioMatchesText' | 'skipUntilUsername'>;
 
 type Rule = { id: string; label: MessageKey } & (
@@ -41,13 +41,18 @@ const defaultValues: RuleValues = {
   skipUntilUsername: null
 };
 
-export default function Popup() {
+export default function Popup({ displayMode }: { displayMode: DisplayMode }) {
   const [cleaningState, setCleaningState] = useState<CleaningState | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [values, setValues] = useState(defaultValues);
-  const [enabled, setEnabled] = useState<Partial<Record<Rule['key'], boolean>>>({});
+  const [enabled, setEnabled] = useState<CleaningDraft['enabled']>({});
   const [isDryRun, setIsDryRun] = useState(true);
+  const [windowId, setWindowId] = useState<number | null>();
+  const [switchingMode, setSwitchingMode] = useState(false);
+  const [displayNotice, setDisplayNotice] = useState('');
+  const nextMode = displayMode === 'popup' ? 'sidebar' : 'popup';
+  const displayLabel = t(nextMode === 'sidebar' ? 'switchToSidebar' : 'switchToPopup');
 
   const list = cleaningState?.list;
   const active = cleaningState?.active;
@@ -58,17 +63,38 @@ export default function Popup() {
 
   useEffect(() => {
     let closed = false;
+    void chrome.windows.getCurrent().then(
+      window => { if (!closed) setWindowId(window.id ?? null); },
+      () => { if (!closed) setWindowId(null); }
+    );
+    return () => { closed = true; };
+  }, []);
+
+  useEffect(() => {
+    if (windowId === undefined) return;
+    let closed = false;
     let fetching = false;
 
     const fetchState = async () => {
       if (fetching) return;
       fetching = true;
       try {
-        const response: CleaningState | MessageResponse = await chrome.runtime.sendMessage({ action: 'getCleaningState' });
-        if (!closed) {
-          if ('list' in response) setCleaningState(response);
-          else setErrorMessage(response.error ?? t('checkpointStorageError'));
+        const response: CleaningState | MessageResponse = await chrome.runtime.sendMessage({
+          action: 'getCleaningState',
+          windowId: windowId ?? undefined,
+          displayMode
+        });
+        if (closed) return;
+        if (!('list' in response)) {
+          setErrorMessage(response.error ?? t('checkpointStorageError'));
+          return;
         }
+        if (response.draft) {
+          setValues(response.draft.values);
+          setEnabled(response.draft.enabled);
+          setIsDryRun(response.draft.isDryRun);
+        }
+        setCleaningState(response);
       } catch {
         if (!closed) setErrorMessage(t('checkpointStorageError'));
       } finally {
@@ -82,7 +108,7 @@ export default function Popup() {
       closed = true;
       clearInterval(interval);
     };
-  }, []);
+  }, [displayMode, windowId]);
 
   async function submit(message: BackgroundMessage) {
     setErrorMessage('');
@@ -93,7 +119,7 @@ export default function Popup() {
         setErrorMessage(result.error ?? t('checkpointStorageError'));
         return;
       }
-      const response: CleaningState | MessageResponse = await chrome.runtime.sendMessage({ action: 'getCleaningState' });
+      const response: CleaningState | MessageResponse = await chrome.runtime.sendMessage({ action: 'getCleaningState', windowId: windowId ?? undefined });
       if ('list' in response) setCleaningState(response);
       else setErrorMessage(response.error ?? t('checkpointStorageError'));
     } catch {
@@ -112,6 +138,7 @@ export default function Popup() {
     void submit({
       action: 'startCleaning',
       list,
+      windowId: windowId ?? undefined,
       settings: {
         maxFollowers: selected('maxFollowers'),
         minFollowing: selected('minFollowing'),
@@ -126,6 +153,42 @@ export default function Popup() {
     });
   }
 
+  async function switchDisplay() {
+    if (windowId == null || switchingMode) return;
+
+    setSwitchingMode(true);
+    setErrorMessage('');
+    setDisplayNotice('');
+    try {
+      // Open the sidebar in the click handler while user activation is still available.
+      const preference: Promise<MessageResponse> = chrome.runtime.sendMessage({
+        action: 'setDisplayMode', mode: nextMode, windowId,
+        draft: list && !active ? { list, draft: { values, enabled, isDryRun } } : undefined
+      });
+      const openedSidebar = nextMode === 'sidebar'
+        ? openSidebar(windowId).then(() => true, () => false)
+        : null;
+      if (nextMode === 'popup' && firefoxSidebar) void firefoxSidebar.close().catch(() => {});
+
+      const result = await preference;
+      if (!result.success) {
+        setErrorMessage(result.error ?? t('displayModeError'));
+        return;
+      }
+
+      const opened = openedSidebar ? await openedSidebar : result.opened;
+      if (!opened) {
+        setDisplayNotice(t(nextMode === 'sidebar' ? 'sidebarModeReady' : 'popupModeReady'));
+      } else if (nextMode === 'sidebar') {
+        window.close();
+      }
+    } catch {
+      setErrorMessage(t('displayModeError'));
+    } finally {
+      setSwitchingMode(false);
+    }
+  }
+
   return (
     <main className="popup">
       <header className="popup-header">
@@ -134,6 +197,16 @@ export default function Popup() {
           <h1>{t('popupHeading')}</h1>
           <p>{t('popupTagline')}</p>
         </div>
+        {supportsSidebar() && (
+          <button
+            type="button"
+            className="button display-mode-button"
+            disabled={windowId == null || switchingMode}
+            onClick={() => void switchDisplay()}
+          >
+            {displayLabel}
+          </button>
+        )}
         <button
           type="button"
           className="button settings-button"
@@ -145,6 +218,7 @@ export default function Popup() {
         </button>
       </header>
 
+      {displayNotice && <p className="notice popup-alert" role="status">{displayNotice}</p>}
       {errorMessage && <p className="notice notice-error popup-alert" role="alert">{errorMessage}</p>}
 
       {!cleaningState && !errorMessage && (
@@ -192,7 +266,7 @@ export default function Popup() {
                       type="button"
                       className="button"
                       disabled={isSubmitting}
-                      onClick={() => void submit({ action: 'resumeCleaning', list, isDryRun: job.isDryRun })}
+                      onClick={() => void submit({ action: 'resumeCleaning', list, isDryRun: job.isDryRun, windowId: windowId ?? undefined })}
                     >
                       {t(job.isDryRun ? 'resumeDryRun' : 'resumeLive')}
                     </button>

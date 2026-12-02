@@ -395,5 +395,20 @@
   },
   "settingsWriteError": {
     "message": "Could not save changes. Try again."
+  },
+  "switchToSidebar": {
+    "message": "Side panel"
+  },
+  "switchToPopup": {
+    "message": "Popup"
+  },
+  "sidebarModeReady": {
+    "message": "Side panel mode saved. Click the FollowSweep toolbar icon to open it."
+  },
+  "popupModeReady": {
+    "message": "Popup mode saved. Click the FollowSweep toolbar icon to open it."
+  },
+  "displayModeError": {
+    "message": "Could not switch display mode. Try again."
   }
 }

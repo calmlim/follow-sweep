@@ -164,7 +164,7 @@ export function registerCleaningRunner(
           active = undefined;
         }
       })();
-    } else if (request.action !== 'start' && request.pageType === pageType) {
+    } else if ('pageType' in request && request.pageType === pageType) {
       const matches = active?.runId === request.runId;
       if (matches && request.action === 'pause') active?.controller.abort();
       sendResponse({ success: matches });

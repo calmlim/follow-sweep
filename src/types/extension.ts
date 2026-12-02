@@ -1,3 +1,5 @@
+import type { DisplayMode } from '../displayMode';
+
 export interface CleaningSettings {
   maxFollowers: number | null;
   minFollowing: number | null;
@@ -8,6 +10,19 @@ export interface CleaningSettings {
   bioMatchesText: string | null;
   isDryRun: boolean;
   removeBlacklistedCountries: boolean;
+}
+
+export type RuleValues = Omit<CleaningSettings, 'isDryRun' | 'removeBlacklistedCountries'>;
+
+export interface CleaningDraft {
+  values: RuleValues;
+  enabled: Partial<Record<keyof Omit<CleaningSettings, 'isDryRun'>, boolean>>;
+  isDryRun: boolean;
+}
+
+export interface DisplayDraft {
+  list: CleaningList;
+  draft: CleaningDraft;
 }
 
 export type CleaningPageType = 'followers' | 'following';
@@ -47,6 +62,7 @@ export interface CleaningRun extends CleaningList {
 }
 
 export interface CleaningState {
+  draft?: CleaningDraft;
   list: CleaningList | null;
   active: (CleaningRun & CleaningCheckpoint) | null;
   checkpoints: (CleaningCheckpoint & { isDryRun: boolean })[];
@@ -81,10 +97,11 @@ export interface TechnicalSettings {
 }
 
 export type BackgroundMessage =
-  | { action: 'startCleaning'; list: CleaningList; settings: CleaningSettings }
-  | { action: 'resumeCleaning'; list: CleaningList; isDryRun: boolean }
+  | { action: 'startCleaning'; list: CleaningList; settings: CleaningSettings; windowId?: number }
+  | { action: 'resumeCleaning'; list: CleaningList; isDryRun: boolean; windowId?: number }
   | { action: 'pauseCleaning'; runId: string }
-  | { action: 'getCleaningState' }
+  | { action: 'getCleaningState'; windowId?: number; displayMode?: DisplayMode }
+  | { action: 'setDisplayMode'; mode: DisplayMode; windowId: number; draft?: DisplayDraft }
   | { action: 'confirmCleaning'; runId: string }
   | { action: 'updateProgress'; runId: string; username: string; outcome: CleaningOutcome }
   | { action: 'finishCleaning'; runId: string; status: Exclude<CleaningStatus, 'inProgress'> };
@@ -99,9 +116,11 @@ export type StartCleaning = {
 
 export type ContentMessage =
   | StartCleaning
+  | { action: 'getCleaningList' }
   | { action: 'pause' | 'probe'; runId: string; pageType: CleaningPageType };
 
 export interface MessageResponse {
   success?: boolean;
+  opened?: boolean;
   error?: string;
 }

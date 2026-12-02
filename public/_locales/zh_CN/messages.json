@@ -395,5 +395,20 @@
   },
   "settingsWriteError": {
     "message": "无法保存更改。请重试。"
+  },
+  "switchToSidebar": {
+    "message": "侧边栏"
+  },
+  "switchToPopup": {
+    "message": "弹窗"
+  },
+  "sidebarModeReady": {
+    "message": "已切换到侧边栏模式。点击工具栏上的 FollowSweep 图标打开。"
+  },
+  "popupModeReady": {
+    "message": "已切换到弹窗模式。点击工具栏上的 FollowSweep 图标打开。"
+  },
+  "displayModeError": {
+    "message": "无法切换显示模式，请重试。"
   }
 }
