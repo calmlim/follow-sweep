@@ -1,6 +1,5 @@
 body {
   inline-size: 380px;
-  max-inline-size: 100vw;
   background: var(--canvas);
 }
 
