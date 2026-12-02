@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { TechnicalSettings } from '../../types/extension';
 import { COUNTRY_REGION_CODES, PREDEFINED_SETS } from '../../data/countries';
 import { DEFAULT_TECHNICAL_SETTINGS } from '../../data/technicalSettings';
@@ -52,229 +52,246 @@ const countryOptions = Object.entries(COUNTRY_REGION_CODES).map(([country, regio
 
 export default function Options() {
   const [settings, setSettings] = useState<TechnicalSettings>(DEFAULT_TECHNICAL_SETTINGS);
-  const [usernamesToRemove, setUsernamesToRemove] = useState<string>('');
+  const [usernames, setUsernames] = useState('');
   const [blacklistedCountries, setBlacklistedCountries] = useState<string[]>([]);
-  const [statusMessage, setStatusMessage] = useState<string>('');
-  const [statusType, setStatusType] = useState<'success' | 'error' | ''>('');
+  const [search, setSearch] = useState('');
+  const [feedback, setFeedback] = useState<{ message: string; error?: boolean } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    loadSettings();
-    loadUsernames();
-    loadBlacklistedCountries();
+    let closed = false;
+    Promise.all([
+      chrome.storage.sync.get(DEFAULT_TECHNICAL_SETTINGS),
+      chrome.storage.local.get(['usernamesToRemove', 'blacklistedCountries'])
+    ]).then(([technical, local]) => {
+      if (closed) return;
+      setSettings(technical as TechnicalSettings);
+      setUsernames(local.usernamesToRemove ?? '');
+      setBlacklistedCountries(local.blacklistedCountries ?? []);
+    }).catch(() => {
+      if (!closed) {
+        setLoadFailed(true);
+        setFeedback({ message: t('settingsLoadError'), error: true });
+      }
+    }).finally(() => {
+      if (!closed) setLoading(false);
+    });
+
+    return () => { closed = true; };
   }, []);
 
-  const loadSettings = () => {
-    chrome.storage.sync.get(DEFAULT_TECHNICAL_SETTINGS, (items) => {
-      setSettings(items as TechnicalSettings);
-    });
-  };
+  useEffect(() => {
+    if (!feedback || feedback.error) return;
+    const timer = setTimeout(() => setFeedback(null), 2750);
+    return () => clearTimeout(timer);
+  }, [feedback]);
 
-  const loadUsernames = () => {
-    chrome.storage.local.get(['usernamesToRemove'], (result) => {
-      if (result.usernamesToRemove) {
-        setUsernamesToRemove(result.usernamesToRemove);
-      }
-    });
-  };
+  async function storeLocally(values: Record<string, unknown>, message: string) {
+    try {
+      await chrome.storage.local.set(values);
+      setFeedback({ message });
+    } catch {
+      setFeedback({ message: t('settingsWriteError'), error: true });
+    }
+  }
 
-  const loadBlacklistedCountries = () => {
-    chrome.storage.local.get(['blacklistedCountries'], (result) => {
-      if (result.blacklistedCountries) {
-        setBlacklistedCountries(result.blacklistedCountries);
-      }
-    });
-  };
+  async function saveTechnical(next: TechnicalSettings, reset: boolean) {
+    setSaving(true);
+    try {
+      await chrome.storage.sync.set(next);
+      if (reset) setSettings(next);
+      setFeedback({ message: t(reset ? 'settingsReset' : 'settingsSaved') });
+    } catch {
+      setFeedback({ message: t('settingsWriteError'), error: true });
+    } finally {
+      setSaving(false);
+    }
+  }
 
-  const saveSettings = () => {
-    chrome.storage.sync.set(settings, () => {
-      showMessage(t('settingsSaved'), 'success');
-    });
-  };
+  function changeUsernames(value: string) {
+    setUsernames(value);
+    const normalized = value.split(/[\s,]+/).filter(Boolean).join(', ');
+    void storeLocally({ usernamesToRemove: normalized }, t('usernamesSaved'));
+  }
 
-  const resetSettings = () => {
-    chrome.storage.sync.set(DEFAULT_TECHNICAL_SETTINGS, () => {
-      setSettings(DEFAULT_TECHNICAL_SETTINGS);
-      showMessage(t('settingsReset'), 'success');
-    });
-  };
-
-  const handleUsernamesChange = (value: string) => {
-    setUsernamesToRemove(value);
-    
-    const usernames = value.split(/[\s,]+/)
-      .map(u => u.trim())
-      .filter(u => u)
-      .join(', ');
-    
-    chrome.storage.local.set({
-      usernamesToRemove: usernames
-    }, () => {
-      showMessage(t('usernamesSaved'), 'success');
-    });
-  };
-
-  const showMessage = (message: string, type: 'success' | 'error') => {
-    setStatusMessage(message);
-    setStatusType(type);
-    setTimeout(() => {
-      setStatusMessage('');
-      setStatusType('');
-    }, 3000);
-  };
-
-  const handleSettingChange = (key: keyof TechnicalSettings, value: number) => {
-    setSettings(prev => ({ ...prev, [key]: value }));
-  };
-
-  const saveBlacklistedCountries = (countries: string[], message: string) => {
+  function saveCountries(countries: string[], message: string) {
     setBlacklistedCountries(countries);
-    chrome.storage.local.set({ blacklistedCountries: countries }, () => {
-      showMessage(message, 'success');
-    });
-  };
+    void storeLocally({ blacklistedCountries: countries }, message);
+  }
 
-  const handleCountryToggle = (country: string) => {
-    const countries = blacklistedCountries.includes(country)
-      ? blacklistedCountries.filter(selected => selected !== country)
+  function toggleCountry(country: string) {
+    const selected = blacklistedCountries.includes(country)
+      ? blacklistedCountries.filter(item => item !== country)
       : [...blacklistedCountries, country];
-    saveBlacklistedCountries(countries, t('countriesUpdated'));
-  };
+    saveCountries(selected, t('countriesUpdated'));
+  }
 
-  const handlePredefinedSetSelect = (setName: PresetName) => {
-    const countries = [...new Set([...blacklistedCountries, ...PREDEFINED_SETS[setName]])];
-    saveBlacklistedCountries(countries, t('presetSelected', t(presetLabels[setName])));
-  };
+  function addPreset(preset: PresetName) {
+    const selected = [...new Set([...blacklistedCountries, ...PREDEFINED_SETS[preset]])];
+    saveCountries(selected, t('presetSelected', t(presetLabels[preset])));
+  }
+
+  const readOnly = loading || loadFailed;
+  const query = search.trim().toLocaleLowerCase(language);
+  const filteredCountries = countryOptions.filter(({ country, label }) =>
+    label.toLocaleLowerCase(language).includes(query) || country.toLowerCase().includes(query)
+  );
 
   return (
-    <div className="container">
-      <h1>{t('optionsTitle')}</h1>
-      <p className="warning">
-        {t('settingsWarning')}
-      </p>
-
-      {technicalSettingGroups.map(({ title, fields }) => (
-        <div className="settings-group" key={title}>
-          <h2>{t(title)}</h2>
-          {fields.map(({ key, min, max }) => (
-            <div className="setting" key={key}>
-              <label htmlFor={key}>{t(`${key}Label`)}</label>
-              <input
-                type="number"
-                id={key}
-                min={min}
-                max={max}
-                value={settings[key]}
-                onChange={(e) => handleSettingChange(key, parseInt(e.target.value))}
-              />
-              <span className="help-text">{t(`${key}Help`, String(DEFAULT_TECHNICAL_SETTINGS[key]))}</span>
-            </div>
-          ))}
+    <main className="settings">
+      <header className="settings-hero">
+        <img className="settings-art" src="/images/followsweep-sweep.webp" alt="" width="1800" height="600" />
+        <div className="settings-intro">
+          <div className="settings-brand">
+            <img className="brand-mark" src="/images/icon128.png" alt="" width="32" height="32" />
+            <span>{t('popupHeading')}</span>
+          </div>
+          <h1>{t('optionsLink')}</h1>
+          <p>{t('settingsIntro')}</p>
         </div>
-      ))}
+      </header>
 
-      <div className="form-group">
-        <label htmlFor="usernamesToRemove">{t('usernamesLabel')}</label>
-        <textarea
-          id="usernamesToRemove"
-          rows={4}
-          placeholder={t('usernamesPlaceholder')}
-          value={usernamesToRemove}
-          onChange={(e) => handleUsernamesChange(e.target.value)}
-        />
-        <small className="help-text">
-          {t('usernamesHelp')}
-        </small>
-      </div>
+      <nav className="settings-nav" aria-label={t('settingsSections')}>
+        <a href="#automation">{t('automationSettings')}</a>
+        <a href="#accounts">{t('accountsSection')}</a>
+        <a href="#locations">{t('blacklistedCountriesLabel')}</a>
+      </nav>
 
-      <div className="form-group">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
-          <label htmlFor="blacklistedCountries">{t('blacklistedCountriesLabel')}</label>
-          <div style={{ display: 'flex', gap: '10px' }}>
+      <section className="settings-section" id="automation">
+        <div className="section-heading">
+          <h2>{t('automationSettings')}</h2>
+          <p>{t('settingsWarning')}</p>
+        </div>
+        <form onSubmit={event => { event.preventDefault(); void saveTechnical(settings, false); }}>
+          <div className="technical-grid">
+            {technicalSettingGroups.map(({ title, fields }) => (
+              <fieldset className="settings-group" key={title} disabled={readOnly || saving}>
+                <legend>{t(title)}</legend>
+                {fields.map(({ key, min, max }) => (
+                  <div className="technical-field" key={key}>
+                    <label htmlFor={key}>{t(`${key}Label`)}</label>
+                    <input
+                      className="field"
+                      id={key}
+                      type="number"
+                      min={min}
+                      max={max}
+                      required
+                      value={Number.isFinite(settings[key]) ? settings[key] : ''}
+                      onChange={event => setSettings({ ...settings, [key]: event.target.valueAsNumber })}
+                      aria-describedby={`${key}-help`}
+                    />
+                    <small id={`${key}-help`} className="help-text">
+                      {t(`${key}Help`, String(DEFAULT_TECHNICAL_SETTINGS[key]))}
+                    </small>
+                  </div>
+                ))}
+              </fieldset>
+            ))}
+          </div>
+          <div className="settings-actions">
+            <button className="button button-primary" id="save" disabled={readOnly || saving}>
+              {t('saveSettings')}
+            </button>
             <button
               type="button"
-              onClick={() => saveBlacklistedCountries([], t('countriesCleared'))}
-              style={{ padding: '5px 10px', fontSize: '0.9em', background: '#E76F51' }}
+              className="button"
+              id="reset"
+              onClick={() => void saveTechnical(DEFAULT_TECHNICAL_SETTINGS, true)}
+              disabled={readOnly || saving}
             >
-              {t('clearAll')}
+              {t('resetSettings')}
             </button>
           </div>
+        </form>
+      </section>
+
+      <section className="settings-section" id="accounts">
+        <div className="section-heading">
+          <h2><label htmlFor="usernamesToRemove">{t('accountsSection')}</label></h2>
+          <p id="usernames-help">{t('usernamesHelp')}</p>
         </div>
-        
-        <div style={{ marginBottom: '15px' }}>
-          <label style={{ display: 'block', marginBottom: '8px', fontWeight: 'bold' }}>{t('predefinedSets')}</label>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-            {(Object.keys(PREDEFINED_SETS) as PresetName[]).map(setName => (
+        <textarea
+          className="field usernames"
+          id="usernamesToRemove"
+          rows={3}
+          placeholder={t('usernamesPlaceholder')}
+          value={usernames}
+          onChange={event => changeUsernames(event.target.value)}
+          aria-describedby="usernames-help"
+          disabled={readOnly}
+        />
+      </section>
+
+      <section className="settings-section" id="locations">
+        <div className="section-heading locations-heading">
+          <div>
+            <h2>{t('blacklistedCountriesLabel')}</h2>
+            <p>{t('blacklistedCountriesHelp', String(blacklistedCountries.length), t('removeBlacklistedCountriesLabel'))}</p>
+          </div>
+          <button
+            type="button"
+            className="button"
+            disabled={readOnly || !blacklistedCountries.length}
+            onClick={() => saveCountries([], t('countriesCleared'))}
+          >
+            {t('clearAll')}
+          </button>
+        </div>
+
+        <label className="search-field">
+          <span>{t('countrySearch')}</span>
+          <input
+            className="field"
+            type="search"
+            value={search}
+            onChange={event => setSearch(event.target.value)}
+            placeholder={t('countrySearchPlaceholder')}
+          />
+        </label>
+
+        <div className="region-presets">
+          <p>{t('predefinedSets')}</p>
+          <div>
+            {(Object.keys(PREDEFINED_SETS) as PresetName[]).map(preset => (
               <button
-                key={setName}
+                className="button"
+                key={preset}
                 type="button"
-                onClick={() => handlePredefinedSetSelect(setName)}
-                style={{
-                  padding: '6px 12px',
-                  fontSize: '0.85em',
-                  background: '#2A9D8F',
-                  color: 'white',
-                  border: 'none',
-                  borderRadius: '4px',
-                  cursor: 'pointer'
-                }}
+                disabled={readOnly}
+                onClick={() => addPreset(preset)}
               >
-                {t(presetLabels[setName])}
+                {t(presetLabels[preset])}
               </button>
             ))}
           </div>
-          <small className="help-text" style={{ display: 'block', marginTop: '8px' }}>
-            {t('predefinedSetsHelp')}
-          </small>
         </div>
-
-        <div style={{
-          maxHeight: '400px',
-          overflowY: 'auto',
-          border: '1px solid #2A9D8F',
-          borderRadius: '4px',
-          padding: '10px',
-          background: '#264653'
-        }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '8px' }}>
-            {countryOptions.map(({ country, label }) => (
-              <label
-                key={country}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  cursor: 'pointer',
-                  padding: '4px',
-                  borderRadius: '4px',
-                  background: blacklistedCountries.includes(country) ? '#2A9D8F33' : 'transparent'
-                }}
-              >
+        {filteredCountries.length ? (
+          <div className="country-list" tabIndex={0} role="group" aria-label={t('blacklistedCountriesLabel')}>
+            {filteredCountries.map(({ country, label }) => (
+              <label className="country" key={country}>
                 <input
                   type="checkbox"
                   checked={blacklistedCountries.includes(country)}
-                  onChange={() => handleCountryToggle(country)}
-                  style={{ cursor: 'pointer' }}
+                  onChange={() => toggleCountry(country)}
+                  disabled={readOnly}
                 />
                 <span>{label}</span>
               </label>
             ))}
           </div>
-        </div>
-        <small className="help-text" style={{ display: 'block', marginTop: '8px' }}>
-          {t('blacklistedCountriesHelp', String(blacklistedCountries.length), t('removeBlacklistedCountriesLabel'))}
-        </small>
-      </div>
+        ) : (
+          <p className="country-empty" role="status">{t('countrySearchEmpty')}</p>
+        )}
+      </section>
 
-      <div className="button-container">
-        <button id="save" onClick={saveSettings}>{t('saveSettings')}</button>
-        <button id="reset" onClick={resetSettings}>{t('resetSettings')}</button>
-      </div>
-
-      {statusMessage && (
-        <div id="status" className={statusType}>
-          {statusMessage}
-        </div>
+      {feedback && (
+        <p className={`settings-feedback notice${feedback.error ? ' notice-error' : ''}`} role={feedback.error ? 'alert' : 'status'}>
+          {feedback.message}
+        </p>
       )}
-    </div>
+    </main>
   );
 }

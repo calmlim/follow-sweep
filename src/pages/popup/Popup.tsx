@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import type { CleaningSettings, CleaningState, BackgroundMessage, MessageResponse } from '../../types/extension';
+import { useEffect, useState } from 'react';
+import type { BackgroundMessage, CleaningSettings, CleaningState, MessageResponse } from '../../types/extension';
 import { t, type MessageKey } from '../../i18n';
 import './popup.css';
 
@@ -11,48 +11,50 @@ const checkpointLabels: Partial<Record<CleaningState['checkpoints'][number]['sta
   retryRemaining: 'checkpointRetryRemaining'
 };
 
+type RuleValues = Omit<CleaningSettings, 'isDryRun' | 'removeBlacklistedCountries'>;
+type NumericRule = Exclude<keyof RuleValues, 'bioMatchesText' | 'skipUntilUsername'>;
+
+type Rule = { id: string; label: MessageKey } & (
+  | { input: 'number'; key: NumericRule; min: number }
+  | { input: 'text'; key: 'bioMatchesText' | 'skipUntilUsername'; placeholder: MessageKey }
+  | { input: 'checkbox'; key: 'removeBlacklistedCountries' }
+);
+
+const rules: Rule[] = [
+  { id: 'max-followers', key: 'maxFollowers', label: 'maxFollowersLabel', input: 'number', min: 0 },
+  { id: 'min-following', key: 'minFollowing', label: 'minFollowingLabel', input: 'number', min: 0 },
+  { id: 'max-posts', key: 'maxPosts', label: 'maxPostsLabel', input: 'number', min: 0 },
+  { id: 'inactivity-days', key: 'minPostAgeDays', label: 'inactivityDaysLabel', input: 'number', min: 1 },
+  { id: 'username-digits', key: 'usernameDigits', label: 'usernameDigitsLabel', input: 'number', min: 1 },
+  { id: 'remove-blacklisted-countries', key: 'removeBlacklistedCountries', label: 'removeBlacklistedCountriesLabel', input: 'checkbox' },
+  { id: 'bio-matches', key: 'bioMatchesText', label: 'bioMatchesLabel', input: 'text', placeholder: 'bioMatchesPlaceholder' },
+  { id: 'skip-until-username', key: 'skipUntilUsername', label: 'skipUntilUsernameLabel', input: 'text', placeholder: 'skipUntilUsernamePlaceholder' }
+];
+
+const defaultValues: RuleValues = {
+  maxFollowers: 50,
+  minFollowing: 1000,
+  maxPosts: 1,
+  minPostAgeDays: 180,
+  usernameDigits: 7,
+  bioMatchesText: null,
+  skipUntilUsername: null
+};
+
 export default function Popup() {
   const [cleaningState, setCleaningState] = useState<CleaningState | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-
-  const [settings, setSettings] = useState<CleaningSettings>({
-    maxFollowers: 50,
-    minFollowing: 1000,
-    maxPosts: 1,
-    skipUntilUsername: null,
-    usernameDigits: 7,
-    minPostAgeDays: 180,
-    bioMatchesText: null,
-    isDryRun: false,
-    removeBlacklistedCountries: false
-  });
-
-  const [enabledSettings, setEnabledSettings] = useState({
-    enableMaxFollowers: false,
-    enableMinFollowing: false,
-    enableMaxPosts: false,
-    enableSkipUntilUsername: false,
-    enableUsernameDigits: false,
-    enableInactivityDays: false,
-    enableBioMatches: false,
-    enableDryRun: true,
-    enableRemoveBlacklistedCountries: false
-  });
+  const [values, setValues] = useState(defaultValues);
+  const [enabled, setEnabled] = useState<Partial<Record<Rule['key'], boolean>>>({});
+  const [isDryRun, setIsDryRun] = useState(true);
 
   const list = cleaningState?.list;
-  const pageType = list?.pageType;
   const active = cleaningState?.active;
   const checkpoints = cleaningState?.checkpoints ?? [];
-  const hasCheckpoint = checkpoints.some(job => job.isDryRun === enabledSettings.enableDryRun);
-
-  let statusMessage = errorMessage;
-  if (!statusMessage && cleaningState && !list && !active) {
-    statusMessage = t('navigateToPageWithExamples',
-      'https://x.com/{your_username}/followers',
-      'https://x.com/{your_username}/following'
-    );
-  }
+  const hasCheckpoint = checkpoints.some(job => job.isDryRun === isDryRun);
+  const isFollowers = list?.pageType === 'followers';
+  const hasRules = rules.some(rule => rule.key !== 'skipUntilUsername' && enabled[rule.key]);
 
   useEffect(() => {
     let closed = false;
@@ -75,24 +77,14 @@ export default function Popup() {
     };
 
     void fetchState();
-    const intervalId = setInterval(fetchState, 1000);
+    const interval = setInterval(fetchState, 1000);
     return () => {
       closed = true;
-      clearInterval(intervalId);
+      clearInterval(interval);
     };
   }, []);
 
-  const validateForm = () => {
-    return enabledSettings.enableMaxFollowers || 
-    enabledSettings.enableMinFollowing || 
-    enabledSettings.enableMaxPosts || 
-    enabledSettings.enableUsernameDigits || 
-    enabledSettings.enableInactivityDays || 
-    enabledSettings.enableBioMatches ||
-    enabledSettings.enableRemoveBlacklistedCountries;
-  };
-
-  const submit = async (message: BackgroundMessage) => {
+  async function submit(message: BackgroundMessage) {
     setErrorMessage('');
     setIsSubmitting(true);
     try {
@@ -101,354 +93,209 @@ export default function Popup() {
         setErrorMessage(result.error ?? t('checkpointStorageError'));
         return;
       }
-      const state: CleaningState | MessageResponse = await chrome.runtime.sendMessage({ action: 'getCleaningState' });
-      if ('list' in state) setCleaningState(state);
-      else setErrorMessage(state.error ?? t('checkpointStorageError'));
+      const response: CleaningState | MessageResponse = await chrome.runtime.sendMessage({ action: 'getCleaningState' });
+      if ('list' in response) setCleaningState(response);
+      else setErrorMessage(response.error ?? t('checkpointStorageError'));
     } catch {
       setErrorMessage(t('checkpointStorageError'));
     } finally {
       setIsSubmitting(false);
     }
-  };
+  }
 
-  const handleStart = () => {
-    if (!list) return;
+  function handleStart() {
+    if (!list || !hasRules || isSubmitting) return;
 
+    const selected = <Key extends keyof RuleValues>(key: Key) => enabled[key] ? values[key] : null;
+    const bio = selected('bioMatchesText');
+    if (enabled.bioMatchesText && !bio?.trim()) return;
     void submit({
       action: 'startCleaning',
       list,
       settings: {
-        maxFollowers: enabledSettings.enableMaxFollowers ? settings.maxFollowers : null,
-        minFollowing: enabledSettings.enableMinFollowing ? settings.minFollowing : null,
-        maxPosts: enabledSettings.enableMaxPosts ? settings.maxPosts : null,
-        skipUntilUsername: enabledSettings.enableSkipUntilUsername ? settings.skipUntilUsername : null,
-        usernameDigits: enabledSettings.enableUsernameDigits ? settings.usernameDigits : null,
-        minPostAgeDays: enabledSettings.enableInactivityDays ? settings.minPostAgeDays : null,
-        bioMatchesText: enabledSettings.enableBioMatches ? settings.bioMatchesText : null,
-        isDryRun: enabledSettings.enableDryRun,
-        removeBlacklistedCountries: enabledSettings.enableRemoveBlacklistedCountries
+        maxFollowers: selected('maxFollowers'),
+        minFollowing: selected('minFollowing'),
+        maxPosts: selected('maxPosts'),
+        minPostAgeDays: selected('minPostAgeDays'),
+        usernameDigits: selected('usernameDigits'),
+        bioMatchesText: bio,
+        skipUntilUsername: selected('skipUntilUsername')?.trim() || null,
+        removeBlacklistedCountries: !!enabled.removeBlacklistedCountries,
+        isDryRun
       }
     });
-  };
-
-  const handleSettingsClick = () => {
-    chrome.runtime.openOptionsPage();
-  };
-
-  const handleSettingChange = (key: keyof CleaningSettings, value: number | boolean | string) => {
-    setSettings(prev => ({ ...prev, [key]: value }));
-  };
-
-  const handleEnabledChange = (key: keyof typeof enabledSettings, value: boolean) => {
-    setEnabledSettings(prev => ({ ...prev, [key]: value }));
-  };
-
-  const isFormValid = validateForm();
-  const canStart = !!list && isFormValid && !active && !isSubmitting;
+  }
 
   return (
-    <div id="popup-content" className="popup-container">
-      <div className="header">
-        <img src="/images/icon128.png" alt="" />
-        <div className="header-text">
+    <main className="popup">
+      <header className="popup-header">
+        <img className="brand-mark" src="/images/icon128.png" alt="" width="40" height="40" />
+        <div className="popup-brand">
           <h1>{t('popupHeading')}</h1>
-          <h2>{t('popupTagline')}</h2>
+          <p>{t('popupTagline')}</p>
         </div>
-      </div>
+        <button
+          type="button"
+          className="button settings-button"
+          aria-label={t('optionsLink')}
+          title={t('optionsLink')}
+          onClick={() => void chrome.runtime.openOptionsPage()}
+        >
+          <span aria-hidden="true">⚙</span>
+        </button>
+      </header>
 
-      {list && !active && (
-        <div className="header-with-settings">
-          <h4>{t(pageType === 'followers' ? 'removeFollowersMatchingRules' : 'unfollowAccountsMatchingRules')}</h4>
-          <div id="settings-icon" title={t('optionsLink')} onClick={handleSettingsClick}>⚙️</div>
-        </div>
-      )}
+      {errorMessage && <p className="notice notice-error popup-alert" role="alert">{errorMessage}</p>}
 
-      {list && !active && checkpoints.length > 0 && (
-        <div>
-          <p>{t('activeAccount', '@' + list.owner)}</p>
-          {checkpoints.map(job => {
-            const stateLabel = checkpointLabels[job.status];
-            return (
-              <div className="checkpoint" key={String(job.isDryRun)}>
-                <p>
-                  {job.lastUsername ? t('checkpointSummary', String(job.kept + job.removed), '@' + job.lastUsername)
-                    : t('checkpointNoAccounts')}
-                </p>
-                {stateLabel && <p>{t(stateLabel)}</p>}
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => void submit({ action: 'resumeCleaning', list, isDryRun: job.isDryRun })}
-                >
-                  {t(job.isDryRun ? 'resumeDryRun' : 'resumeLive')}
-                </button>
-              </div>
-            );
-          })}
+      {!cleaningState && !errorMessage && (
+        <div className="popup-loading" role="status">
+          <span className="loading-line" aria-hidden="true" />
+          <span>{t('popupCheckingList')}</span>
         </div>
       )}
 
+      {cleaningState && !list && !active && (
+        <section className="popup-empty">
+          <h2>{t('popupOpenList')}</h2>
+          <p>{t('popupListHint')}</p>
+          <div className="list-examples">
+            <code>x.com/&#123;your_username&#125;/followers</code>
+            <code>x.com/&#123;your_username&#125;/following</code>
+          </div>
+        </section>
+      )}
+
       {list && !active && (
-        <div id="input-container">
-          <div className="input-row">
-            <div className="input-group">
-              <div className="checkbox-input">
-                <input
-                  type="checkbox"
-                  id="enable-min-following"
-                  checked={enabledSettings.enableMinFollowing}
-                  onChange={(e) => handleEnabledChange('enableMinFollowing', e.target.checked)}
-                />
-                <label htmlFor="min-following">{t('minFollowingLabel')}</label>
-              </div>
-              {enabledSettings.enableMinFollowing && (
-                <input
-                  type="number"
-                  id="min-following"
-                  value={settings.minFollowing || ''}
-                  onChange={(e) => handleSettingChange('minFollowing', parseInt(e.target.value))}
-                  min="0"
-                  step="100"
-                />
-              )}
+        <>
+          <section className="popup-context">
+            <div className="context-header">
+              <h2>@{list.owner}</h2>
+              <span className="context-label">{t(isFollowers ? 'followersList' : 'followingList')}</span>
+            </div>
+            <p>{t(isFollowers ? 'removeFollowersMatchingRules' : 'unfollowAccountsMatchingRules')}</p>
+          </section>
+
+          {checkpoints.length > 0 && (
+            <section className="checkpoints" aria-label={t('popupSavedTasks')}>
+              <h2>{t('popupSavedTasks')}</h2>
+              {checkpoints.map(job => {
+                const label = checkpointLabels[job.status];
+                return (
+                  <div className="checkpoint" key={String(job.isDryRun)}>
+                    <div>
+                      <strong>{t(job.isDryRun ? 'dryRun' : 'liveRun')}</strong>
+                      <p>{job.lastUsername ? t('checkpointSummary', String(job.kept + job.removed), '@' + job.lastUsername)
+                        : t('checkpointNoAccounts')}</p>
+                      {label && <p>{t(label)}</p>}
+                    </div>
+                    <button
+                      type="button"
+                      className="button"
+                      disabled={isSubmitting}
+                      onClick={() => void submit({ action: 'resumeCleaning', list, isDryRun: job.isDryRun })}
+                    >
+                      {t(job.isDryRun ? 'resumeDryRun' : 'resumeLive')}
+                    </button>
+                  </div>
+                );
+              })}
+            </section>
+          )}
+
+          <form className="rules-form" onSubmit={event => { event.preventDefault(); handleStart(); }}>
+            <div className="rules-grid">
+              {rules.map(rule => {
+                const checked = !!enabled[rule.key];
+                return (
+                  <div className="rule" key={rule.key}>
+                    <label className="rule-toggle">
+                      <input
+                        type="checkbox"
+                        id={`enable-${rule.id}`}
+                        checked={checked}
+                        onChange={event => setEnabled({ ...enabled, [rule.key]: event.target.checked })}
+                      />
+                      <span>{t(rule.label)}</span>
+                    </label>
+                    {checked && rule.input === 'number' && (
+                      <input
+                        className="field"
+                        id={rule.id}
+                        type="number"
+                        aria-label={t(rule.label)}
+                        value={values[rule.key] ?? ''}
+                        onChange={event => {
+                          const value = event.target.valueAsNumber;
+                          setValues({ ...values, [rule.key]: Number.isFinite(value) ? value : null });
+                        }}
+                        min={rule.min}
+                        required
+                      />
+                    )}
+                    {checked && rule.input === 'text' && (
+                      <input
+                        className="field"
+                        id={rule.id}
+                        type="text"
+                        aria-label={t(rule.label)}
+                        placeholder={t(rule.placeholder)}
+                        value={values[rule.key] ?? ''}
+                        onChange={event => {
+                          const value = event.target.value;
+                          setValues({ ...values, [rule.key]: rule.key === 'skipUntilUsername' ? value.replace(/^@/, '') : value });
+                        }}
+                        required
+                      />
+                    )}
+                  </div>
+                );
+              })}
             </div>
 
-            <div className="input-group">
-              <div className="checkbox-input">
-                <input
-                  type="checkbox"
-                  id="enable-max-followers"
-                  checked={enabledSettings.enableMaxFollowers}
-                  onChange={(e) => handleEnabledChange('enableMaxFollowers', e.target.checked)}
-                />
-                <label htmlFor="max-followers">{t('maxFollowersLabel')}</label>
-              </div>
-              {enabledSettings.enableMaxFollowers && (
-                <input
-                  type="number"
-                  id="max-followers"
-                  value={settings.maxFollowers || ''}
-                  onChange={(e) => handleSettingChange('maxFollowers', parseInt(e.target.value))}
-                  min="0"
-                  step="1"
-                />
-              )}
-            </div>
-          </div>
-
-          <div className="input-row">
-            <div className="input-group">
-              <div className="checkbox-input">
-                <input
-                  type="checkbox"
-                  id="enable-max-posts"
-                  checked={enabledSettings.enableMaxPosts}
-                  onChange={(e) => handleEnabledChange('enableMaxPosts', e.target.checked)}
-                />
-                <label htmlFor="max-posts">{t('maxPostsLabel')}</label>
-              </div>
-              {enabledSettings.enableMaxPosts && (
-                <input
-                  type="number"
-                  id="max-posts"
-                  value={settings.maxPosts || 1}
-                  onChange={(e) => handleSettingChange('maxPosts', parseInt(e.target.value))}
-                  min="0"
-                  step="1"
-                />
-              )}
-            </div>
-
-            <div className="input-group">
-              <div className="checkbox-input">
-                <input
-                  type="checkbox"
-                  id="enable-username-digits"
-                  checked={enabledSettings.enableUsernameDigits}
-                  onChange={(e) => handleEnabledChange('enableUsernameDigits', e.target.checked)}
-                />
-                <label htmlFor="username-digits">{t('usernameDigitsLabel')}</label>
-              </div>
-              {enabledSettings.enableUsernameDigits && (
-                <input
-                  type="number"
-                  id="username-digits"
-                  value={settings.usernameDigits || ''}
-                  onChange={(e) => handleSettingChange('usernameDigits', parseInt(e.target.value))}
-                  min="1"
-                  step="1"
-                />
-              )}
-            </div>
-          </div>
-
-          <div className="input-row">
-            <div className="input-group">
-              <div className="checkbox-input">
-                <input
-                  type="checkbox"
-                  id="enable-bio-matches"
-                  checked={enabledSettings.enableBioMatches}
-                  onChange={(e) => handleEnabledChange('enableBioMatches', e.target.checked)}
-                />
-                <label htmlFor="bio-matches">{t('bioMatchesLabel')}</label>
-              </div>
-              {enabledSettings.enableBioMatches && (
-                <input
-                  type="text"
-                  id="bio-matches"
-                  value={settings.bioMatchesText || ''}
-                  onChange={(e) => handleSettingChange('bioMatchesText', e.target.value)}
-                  placeholder={t('bioMatchesPlaceholder')}
-                />
-              )}
-            </div>
-          </div>
-
-          <div className="input-row">
-            <div className="input-group">
-              <div className="checkbox-input">
-                <input
-                  type="checkbox"
-                  id="enable-remove-blacklisted-countries"
-                  checked={enabledSettings.enableRemoveBlacklistedCountries}
-                  onChange={(e) => handleEnabledChange('enableRemoveBlacklistedCountries', e.target.checked)}
-                />
-                <label htmlFor="enable-remove-blacklisted-countries">{t('removeBlacklistedCountriesLabel')}</label>
-              </div>
-            </div>
-          </div>
-
-          <div className="input-row">
-            <div className="input-group">
-              <div className="checkbox-input">
-                <input
-                  type="checkbox"
-                  id="enable-inactivity-days"
-                  checked={enabledSettings.enableInactivityDays}
-                  onChange={(e) => handleEnabledChange('enableInactivityDays', e.target.checked)}
-                />
-                <label htmlFor="inactivity-days">{t('inactivityDaysLabel')}</label>
-              </div>
-              {enabledSettings.enableInactivityDays && (
-                <input
-                  type="number"
-                  id="inactivity-days"
-                  value={settings.minPostAgeDays || ''}
-                  onChange={(e) => handleSettingChange('minPostAgeDays', parseInt(e.target.value))}
-                  min="1"
-                  step="1"
-                />
-              )}
-            </div>
-            <div className="input-group">
-              <div className="checkbox-input">
-                <input
-                  type="checkbox"
-                  id="enable-skip-until-username"
-                  checked={enabledSettings.enableSkipUntilUsername}
-                  onChange={(e) => handleEnabledChange('enableSkipUntilUsername', e.target.checked)}
-                />
-                <label htmlFor="skip-until-username">{t('skipUntilUsernameLabel')}</label>
-              </div>
-              {enabledSettings.enableSkipUntilUsername && (
-                <input
-                  type="text"
-                  id="skip-until-username"
-                  value={settings.skipUntilUsername || ''}
-                  onChange={(e) => {
-                    let value = e.target.value;
-                    // Remove @ sign if user types it
-                    if (value.startsWith('@')) {
-                      value = value.slice(1);
-                    }
-                    handleSettingChange('skipUntilUsername', value)
-                  }}
-                  placeholder={t('skipUntilUsernamePlaceholder')}
-                />
-              )}
-            </div>
-          </div>
-
-          <div className="warning-section">
-            <div id="warning-text">
-              {t(pageType === 'followers' ? 'removeFollowersWarning' : 'unfollowAccountsWarning')}
-            </div>
-            {!isFormValid && (
-              <div id="validation-warning">
-                {t('enableRuleWarning')}
-              </div>
-            )}
-          </div>
-
-          <div className="controls">
-            <div className="dry-run-control">
-              <input
-                type="checkbox"
-                id="enable-dry-run"
-                checked={enabledSettings.enableDryRun}
-                onChange={(e) => handleEnabledChange('enableDryRun', e.target.checked)}
-              />
-              <label
-                htmlFor="enable-dry-run"
-                style={{ minWidth: '85px', display: 'inline-block' }}
-              >
-                {t('dryRun')}
+            <footer className="popup-actions">
+              {!hasRules && <p className="action-hint">{t('enableRuleWarning')}</p>}
+              {!isDryRun && <p className="notice notice-warning">{t(isFollowers ? 'removeFollowersWarning' : 'unfollowAccountsWarning')}</p>}
+              <label className="run-mode">
+                <input type="checkbox" id="enable-dry-run" checked={isDryRun} onChange={event => setIsDryRun(event.target.checked)} />
+                <span className="mode-text">
+                  <strong>{t('dryRun')}</strong>
+                  <span>{t('popupTestRunHelp')}</span>
+                </span>
               </label>
-            </div>
-            <button
-              id="start-btn"
-              onClick={handleStart}
-              disabled={!canStart}
-            >
-              {t(hasCheckpoint ? 'startOver' : pageType === 'followers' ? 'startCleaning' : 'start')}
-            </button>
-          </div>
-        </div>
+              <button className="button button-primary" id="start-btn" disabled={!hasRules || isSubmitting || (!!enabled.bioMatchesText && !values.bioMatchesText?.trim())}>
+                {t(hasCheckpoint ? 'startOver' : 'startCleaning')}
+              </button>
+            </footer>
+          </form>
+        </>
       )}
 
       {active && (
-        <>
-          <div id="keep-open-text">
-            {t('activeAccount', '@' + active.owner)}
-            {' '}
-            {t(active.isDryRun ? 'dryRun' : 'liveRun')}
-            <br />
-            {t('keepTabOpen')}
+        <section className="run" aria-label={t('processed')}>
+          <div className="run-summary">
+            <div className="context-header">
+              <h2>@{active.owner}</h2>
+              <span className="context-label">{t(active.isDryRun ? 'dryRun' : 'liveRun')}</span>
+            </div>
+            <div className="run-metrics">
+              <div><strong>{active.kept + active.removed}</strong><span>{t('processed')}</span></div>
+              <div><strong>{active.kept}</strong><span>{t('kept')}</span></div>
+              <div><strong>{active.removed}</strong><span>{t(active.pageType === 'followers' ? 'removed' : 'unfollowed')}</span></div>
+            </div>
+            {active.lastUsername && <p className="run-checkpoint">{t('lastProcessedAccount', '@' + active.lastUsername)}</p>}
           </div>
+          <p className="run-hint">{t('keepTabOpen')}</p>
           <button
+            type="button"
+            className="button button-primary"
             id="stop-btn"
             onClick={() => void submit({ action: 'pauseCleaning', runId: active.runId })}
             disabled={isSubmitting || active.isPausing}
           >
             {t(active.isPausing ? 'pausingCleaning' : 'pauseCleaning')}
           </button>
-        </>
+        </section>
       )}
-
-      {statusMessage && (
-        <p id="status-message" style={{ fontSize: '14px' }}>{statusMessage}</p>
-      )}
-
-      {active && (
-        <div id="metrics-container">
-          <div className="metric">
-            <span className="metric-label">{t('processed')}</span>
-            <span className="metric-value">{active.kept + active.removed}</span>
-            {active.lastUsername && <span>{t('lastProcessedAccount', '@' + active.lastUsername)}</span>}
-          </div>
-          <div className="metric-row">
-            <div className="metric">
-              <span className="metric-label">{t('kept')}</span>
-              <span className="metric-value">{active.kept}</span>
-            </div>
-            <div className="metric">
-              <span className="metric-label">{t(active.pageType === 'followers' ? 'removed' : 'unfollowed')}</span>
-              <span className="metric-value">{active.removed}</span>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+    </main>
   );
 }

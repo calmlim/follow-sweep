@@ -1,5 +1,7 @@
 # FollowSweep
 
+![FollowSweep brand artwork](public/images/followsweep-sweep.webp)
+
 FollowSweep is a Chrome and Firefox extension for cleaning up your X followers and following lists. Set your own rules, preview which accounts match, and pause long cleanups to continue later.
 
 关注清理助手支持按规则整理 X 的粉丝和关注列表，可以先试运行，也可以暂停后继续清理。

@@ -391,3 +391,6 @@ $RECYCLE.BIN/
 
 #generated manifest
 public/manifest.json
+
+# Generated image masters
+/output/imagegen/

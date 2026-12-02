@@ -1,0 +1,149 @@
+@font-face {
+  font-family: Geist;
+  src: url('../fonts/geist-latin.woff2') format('woff2');
+  font-display: swap;
+  font-style: normal;
+  font-weight: 400 800;
+}
+
+:root {
+  color-scheme: light;
+  --canvas: #f2f4eb;
+  --paper: #fffef8;
+  --ink: #172b21;
+  --muted: #526359;
+  --line: #d7dfd1;
+  --tint: #e7eddd;
+  --accent: #e8f587;
+  --focus: #476b40;
+  --warn-bg: #fff1df;
+  --warn: #713a18;
+  --error-bg: #fceae6;
+  --error: #87362b;
+  --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 22px;
+
+  font-family: Geist, system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: var(--ink);
+  background: var(--canvas);
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+h1, h2, p {
+  margin: 0;
+}
+
+button, input, textarea {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: inherit;
+}
+
+button, input[type="checkbox"] {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.brand-mark {
+  display: block;
+  flex: none;
+  border-radius: 25%;
+}
+
+.button {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 13px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--tint);
+  color: var(--ink);
+  font-size: 0.825rem;
+  font-weight: 650;
+  line-height: 1.25;
+  text-align: center;
+  text-decoration: none;
+  transition: background-color 150ms, border-color 150ms, transform 150ms;
+}
+
+.button:hover:not(:disabled) {
+  background: #dce7d3;
+}
+
+.button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.button:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.button-primary {
+  background: var(--ink);
+  color: var(--accent);
+}
+
+.button-primary:hover:not(:disabled) {
+  background: #294437;
+}
+
+.field {
+  min-height: 38px;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  line-height: 1.4;
+}
+
+.field::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.notice {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.notice-warning {
+  color: var(--warn);
+  background: var(--warn-bg);
+}
+
+.notice-error {
+  color: var(--error);
+  background: var(--error-bg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    transition: none;
+  }
+}

@@ -15,21 +15,10 @@
     "message": "X followers and following"
   },
   "optionsTitle": {
-    "message": "FollowSweep - Technical Settings"
+    "message": "FollowSweep - Settings"
   },
   "optionsLink": {
-    "message": "Technical Settings"
-  },
-  "navigateToPageWithExamples": {
-    "message": "Please navigate to your X.com followers or following page.\n$FOLLOWERS_URL$\n$FOLLOWING_URL$",
-    "placeholders": {
-      "followers_url": {
-        "content": "$1"
-      },
-      "following_url": {
-        "content": "$2"
-      }
-    }
+    "message": "Settings"
   },
   "cleaningComplete": {
     "message": "Cleaning complete!"
@@ -85,9 +74,6 @@
   "startCleaning": {
     "message": "Start Cleaning"
   },
-  "start": {
-    "message": "Start"
-  },
   "keepTabOpen": {
     "message": "Avoid using this tab for other activity while cleaning runs. You can switch to another tab. To force the extension to stop, refresh this page."
   },
@@ -104,7 +90,7 @@
     "message": "Unfollowed"
   },
   "settingsWarning": {
-    "message": "Only modify these settings if you understand their impact on the extension's functionality."
+    "message": "Adjust how long FollowSweep waits for X to load lists and profiles."
   },
   "timingDelays": {
     "message": "Timing Delays (milliseconds)"
@@ -189,9 +175,6 @@
       }
     }
   },
-  "usernamesLabel": {
-    "message": "Usernames to Remove (comma-separated)"
-  },
   "usernamesPlaceholder": {
     "message": "Enter usernames to remove (e.g. user1, user2, user3)"
   },
@@ -206,9 +189,6 @@
   },
   "predefinedSets": {
     "message": "Predefined Sets"
-  },
-  "predefinedSetsHelp": {
-    "message": "Select a preset to add all locations in that group."
   },
   "blacklistedCountriesHelp": {
     "message": "Selected locations ($COUNT$). Accounts from these locations will be removed when “$RULE$” is enabled.",
@@ -357,14 +337,6 @@
   "liveRun": {
     "message": "Live cleaning"
   },
-  "activeAccount": {
-    "message": "List owner $USERNAME$",
-    "placeholders": {
-      "username": {
-        "content": "$1"
-      }
-    }
-  },
   "lastProcessedAccount": {
     "message": "Last account $USERNAME$",
     "placeholders": {
@@ -375,5 +347,53 @@
   },
   "checkpointRetryRemaining": {
     "message": "Some accounts could not be processed. Continue the task to retry them."
+  },
+  "popupCheckingList": {
+    "message": "Checking the current tab…"
+  },
+  "popupOpenList": {
+    "message": "Open a list on X"
+  },
+  "popupListHint": {
+    "message": "Go to your followers or following list to start a cleanup."
+  },
+  "followersList": {
+    "message": "Followers"
+  },
+  "followingList": {
+    "message": "Following"
+  },
+  "popupSavedTasks": {
+    "message": "Saved tasks"
+  },
+  "popupTestRunHelp": {
+    "message": "Preview matches first"
+  },
+  "settingsIntro": {
+    "message": "Set cleanup timing and manage usernames and locations."
+  },
+  "settingsSections": {
+    "message": "Settings sections"
+  },
+  "automationSettings": {
+    "message": "Timing and retries"
+  },
+  "accountsSection": {
+    "message": "Force-remove usernames"
+  },
+  "countrySearch": {
+    "message": "Search locations"
+  },
+  "countrySearchPlaceholder": {
+    "message": "Type a country or region"
+  },
+  "countrySearchEmpty": {
+    "message": "No locations match your search."
+  },
+  "settingsLoadError": {
+    "message": "Could not load settings. Reopen this page to try again."
+  },
+  "settingsWriteError": {
+    "message": "Could not save changes. Try again."
   }
 }

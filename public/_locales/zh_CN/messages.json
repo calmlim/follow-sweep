@@ -15,21 +15,10 @@
     "message": "关注清理助手"
   },
   "optionsTitle": {
-    "message": "FollowSweep - 技术设置"
+    "message": "FollowSweep - 设置"
   },
   "optionsLink": {
-    "message": "技术设置"
-  },
-  "navigateToPageWithExamples": {
-    "message": "请打开你在 X.com 上的粉丝列表或关注列表。\n$FOLLOWERS_URL$\n$FOLLOWING_URL$",
-    "placeholders": {
-      "followers_url": {
-        "content": "$1"
-      },
-      "following_url": {
-        "content": "$2"
-      }
-    }
+    "message": "设置"
   },
   "cleaningComplete": {
     "message": "清理完成！"
@@ -85,9 +74,6 @@
   "startCleaning": {
     "message": "开始清理"
   },
-  "start": {
-    "message": "开始"
-  },
   "keepTabOpen": {
     "message": "清理期间请勿在此标签页进行其他操作，你可以切换到其他标签页。若要强制停止，请刷新此页面。"
   },
@@ -104,7 +90,7 @@
     "message": "已取消关注"
   },
   "settingsWarning": {
-    "message": "请在了解这些设置对扩展功能的影响后再修改。"
+    "message": "调整 FollowSweep 等待 X 加载列表和个人主页的时间。"
   },
   "timingDelays": {
     "message": "操作延迟（毫秒）"
@@ -189,9 +175,6 @@
       }
     }
   },
-  "usernamesLabel": {
-    "message": "要移除的用户名（用逗号分隔）"
-  },
   "usernamesPlaceholder": {
     "message": "输入要移除的用户名，例如 user1, user2, user3"
   },
@@ -206,9 +189,6 @@
   },
   "predefinedSets": {
     "message": "地区预设"
-  },
-  "predefinedSetsHelp": {
-    "message": "选择一个预设即可添加该组的所有地区。"
   },
   "blacklistedCountriesHelp": {
     "message": "已选择 $COUNT$ 个地区。启用「$RULE$」时，会移除这些地区的账号。",
@@ -357,14 +337,6 @@
   "liveRun": {
     "message": "正式清理"
   },
-  "activeAccount": {
-    "message": "列表所属账号 $USERNAME$",
-    "placeholders": {
-      "username": {
-        "content": "$1"
-      }
-    }
-  },
   "lastProcessedAccount": {
     "message": "上次处理到 $USERNAME$",
     "placeholders": {
@@ -375,5 +347,53 @@
   },
   "checkpointRetryRemaining": {
     "message": "有些账号未能处理成功，可以续跑重试。"
+  },
+  "popupCheckingList": {
+    "message": "正在检查当前标签页…"
+  },
+  "popupOpenList": {
+    "message": "打开 X 列表"
+  },
+  "popupListHint": {
+    "message": "打开你的粉丝列表或关注列表，即可开始清理。"
+  },
+  "followersList": {
+    "message": "粉丝列表"
+  },
+  "followingList": {
+    "message": "关注列表"
+  },
+  "popupSavedTasks": {
+    "message": "已保存的任务"
+  },
+  "popupTestRunHelp": {
+    "message": "先预览符合规则的账号"
+  },
+  "settingsIntro": {
+    "message": "调整清理节奏，管理用户名和屏蔽地区。"
+  },
+  "settingsSections": {
+    "message": "设置分类"
+  },
+  "automationSettings": {
+    "message": "延迟与重试"
+  },
+  "accountsSection": {
+    "message": "强制移除用户名"
+  },
+  "countrySearch": {
+    "message": "搜索地区"
+  },
+  "countrySearchPlaceholder": {
+    "message": "输入国家或地区"
+  },
+  "countrySearchEmpty": {
+    "message": "没有找到匹配的地区。"
+  },
+  "settingsLoadError": {
+    "message": "无法读取设置。请重新打开此页面重试。"
+  },
+  "settingsWriteError": {
+    "message": "无法保存更改。请重试。"
   }
 }
