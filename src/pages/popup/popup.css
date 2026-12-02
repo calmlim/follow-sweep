@@ -207,6 +207,7 @@ button:disabled {
   font-style: italic;
   text-align: center;
   font-size: 12px;
+  white-space: pre-line;
 }
 
 #metrics-container {
@@ -240,21 +241,13 @@ button:disabled {
   flex: 1;
 }
 
-.footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 10px 0;
-  margin-top: 15px;
-  border-top: 1px solid #2A9D8F;
+.checkpoint {
+  border-bottom: 1px solid #2A9D8F;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  font-size: 12px;
 }
 
-#follow-link {
-  color: white;
-  font-size: 1.2em;
-  text-decoration: none;
-}
-
-#follow-link:hover {
-  text-decoration: underline;
+.checkpoint p {
+  margin: 0 0 6px;
 }

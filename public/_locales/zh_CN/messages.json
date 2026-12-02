@@ -1,0 +1,379 @@
+{
+  "extName": {
+    "message": "FollowSweep - 关注清理助手"
+  },
+  "extDescription": {
+    "message": "按自定义规则清理 X 的粉丝和关注列表，支持试运行和断点续跑。"
+  },
+  "uiLanguage": {
+    "message": "zh-CN"
+  },
+  "popupHeading": {
+    "message": "FollowSweep"
+  },
+  "popupTagline": {
+    "message": "关注清理助手"
+  },
+  "optionsTitle": {
+    "message": "FollowSweep - 技术设置"
+  },
+  "optionsLink": {
+    "message": "技术设置"
+  },
+  "navigateToPageWithExamples": {
+    "message": "请打开你在 X.com 上的粉丝列表或关注列表。\n$FOLLOWERS_URL$\n$FOLLOWING_URL$",
+    "placeholders": {
+      "followers_url": {
+        "content": "$1"
+      },
+      "following_url": {
+        "content": "$2"
+      }
+    }
+  },
+  "cleaningComplete": {
+    "message": "清理完成！"
+  },
+  "removeFollowersMatchingRules": {
+    "message": "移除符合以下规则的粉丝"
+  },
+  "unfollowAccountsMatchingRules": {
+    "message": "取消关注符合以下规则的账号"
+  },
+  "minFollowingLabel": {
+    "message": "关注数 >"
+  },
+  "maxFollowersLabel": {
+    "message": "粉丝数 <"
+  },
+  "maxPostsLabel": {
+    "message": "帖子数 ≤"
+  },
+  "usernameDigitsLabel": {
+    "message": "用户名中的连续数字位数 ≥"
+  },
+  "bioMatchesLabel": {
+    "message": "个人简介包含"
+  },
+  "bioMatchesPlaceholder": {
+    "message": "输入要匹配的简介文字"
+  },
+  "removeBlacklistedCountriesLabel": {
+    "message": "移除来自黑名单地区的账号"
+  },
+  "inactivityDaysLabel": {
+    "message": "未活跃天数 ≥"
+  },
+  "skipUntilUsernameLabel": {
+    "message": "跳过至指定用户"
+  },
+  "skipUntilUsernamePlaceholder": {
+    "message": "输入目标用户名"
+  },
+  "removeFollowersWarning": {
+    "message": "移除粉丝后无法撤销。"
+  },
+  "unfollowAccountsWarning": {
+    "message": "取消关注后无法撤销。"
+  },
+  "enableRuleWarning": {
+    "message": "请至少启用一条规则"
+  },
+  "dryRun": {
+    "message": "试运行"
+  },
+  "startCleaning": {
+    "message": "开始清理"
+  },
+  "start": {
+    "message": "开始"
+  },
+  "keepTabOpen": {
+    "message": "清理期间请勿在此标签页进行其他操作，你可以切换到其他标签页。若要强制停止，请刷新此页面。"
+  },
+  "processed": {
+    "message": "已处理"
+  },
+  "kept": {
+    "message": "已保留"
+  },
+  "removed": {
+    "message": "已移除"
+  },
+  "unfollowed": {
+    "message": "已取消关注"
+  },
+  "settingsWarning": {
+    "message": "请在了解这些设置对扩展功能的影响后再修改。"
+  },
+  "timingDelays": {
+    "message": "操作延迟（毫秒）"
+  },
+  "scrollDelayLabel": {
+    "message": "滚动延迟"
+  },
+  "scrollDelayHelp": {
+    "message": "滚动后的等待时间（默认 $VALUE$）",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "actionDelayLabel": {
+    "message": "操作延迟"
+  },
+  "actionDelayHelp": {
+    "message": "两次主要操作之间的等待时间（默认 $VALUE$）",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "hoverDelayLabel": {
+    "message": "悬停延迟"
+  },
+  "hoverDelayHelp": {
+    "message": "等待悬停卡片出现的时间（默认 $VALUE$）",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "profileLoadDelayLabel": {
+    "message": "个人主页加载延迟"
+  },
+  "profileLoadDelayHelp": {
+    "message": "等待个人主页加载的时间（默认 $VALUE$）",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "retrySettings": {
+    "message": "重试设置"
+  },
+  "maxFollowerAttemptsLabel": {
+    "message": "查找粉丝的最大尝试次数"
+  },
+  "maxFollowerAttemptsHelp": {
+    "message": "查找下一位粉丝的最大尝试次数（默认 $VALUE$）",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "maxHoverAttemptsLabel": {
+    "message": "加载悬停卡片的最大尝试次数"
+  },
+  "maxHoverAttemptsHelp": {
+    "message": "加载悬停卡片的最大尝试次数（默认 $VALUE$）",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "maxScrollAttemptsLabel": {
+    "message": "滚动的最大尝试次数"
+  },
+  "maxScrollAttemptsHelp": {
+    "message": "通过滚动查找更多粉丝的最大尝试次数（默认 $VALUE$）",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "usernamesLabel": {
+    "message": "要移除的用户名（用逗号分隔）"
+  },
+  "usernamesPlaceholder": {
+    "message": "输入要移除的用户名，例如 user1, user2, user3"
+  },
+  "usernamesHelp": {
+    "message": "无论是否符合其他规则，都会移除这些账号。每行输入一个用户名，或用英文逗号分隔。"
+  },
+  "blacklistedCountriesLabel": {
+    "message": "黑名单地区"
+  },
+  "clearAll": {
+    "message": "清空"
+  },
+  "predefinedSets": {
+    "message": "地区预设"
+  },
+  "predefinedSetsHelp": {
+    "message": "选择一个预设即可添加该组的所有地区。"
+  },
+  "blacklistedCountriesHelp": {
+    "message": "已选择 $COUNT$ 个地区。启用「$RULE$」时，会移除这些地区的账号。",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "rule": {
+        "content": "$2"
+      }
+    }
+  },
+  "saveSettings": {
+    "message": "保存设置"
+  },
+  "resetSettings": {
+    "message": "恢复默认设置"
+  },
+  "settingsSaved": {
+    "message": "设置已保存！"
+  },
+  "settingsReset": {
+    "message": "已恢复默认设置！"
+  },
+  "usernamesSaved": {
+    "message": "用户名已保存！"
+  },
+  "countriesUpdated": {
+    "message": "地区已更新！"
+  },
+  "presetSelected": {
+    "message": "已选择「$REGION$」中的地区！",
+    "placeholders": {
+      "region": {
+        "content": "$1"
+      }
+    }
+  },
+  "countriesCleared": {
+    "message": "已清空所有地区！"
+  },
+  "regionAfrica": {
+    "message": "非洲"
+  },
+  "regionAsia": {
+    "message": "亚洲"
+  },
+  "regionEurope": {
+    "message": "欧洲"
+  },
+  "regionNorthAmerica": {
+    "message": "北美洲"
+  },
+  "regionSouthAmerica": {
+    "message": "南美洲"
+  },
+  "regionOceania": {
+    "message": "大洋洲"
+  },
+  "regionSoutheastAsia": {
+    "message": "东南亚"
+  },
+  "regionMiddleEast": {
+    "message": "中东"
+  },
+  "regionCentralAmerica": {
+    "message": "中美洲"
+  },
+  "regionCaribbean": {
+    "message": "加勒比地区"
+  },
+  "regionBalkans": {
+    "message": "巴尔干地区"
+  },
+  "regionScandinavia": {
+    "message": "斯堪的纳维亚"
+  },
+  "regionGulfStates": {
+    "message": "海湾国家"
+  },
+  "regionEastAsiaPacific": {
+    "message": "东亚及太平洋地区"
+  },
+  "noActiveTab": {
+    "message": "找不到当前标签页。"
+  },
+  "openFollowersPage": {
+    "message": "请打开粉丝列表以移除粉丝。"
+  },
+  "openFollowingPage": {
+    "message": "请打开关注列表以取消关注。"
+  },
+  "cannotStartOnFollowersPage": {
+    "message": "无法开始清理。请打开你的 X.com 粉丝列表。若刚安装扩展，请刷新该页面。"
+  },
+  "cannotStartOnFollowingPage": {
+    "message": "无法开始清理。请打开你的 X.com 关注列表。若刚安装扩展，请刷新该页面。"
+  },
+  "cleaningAlreadyRunning": {
+    "message": "清理任务正在运行。"
+  },
+  "checkpointUnavailable": {
+    "message": "找不到这项保存的任务。"
+  },
+  "checkpointStorageError": {
+    "message": "无法读取或保存清理进度。请重新打开插件后重试。"
+  },
+  "checkpointPaused": {
+    "message": "任务已暂停，进度已保存。"
+  },
+  "checkpointFailed": {
+    "message": "任务已中断，可以从已保存的进度续跑。"
+  },
+  "checkpointSkipMissing": {
+    "message": "找不到要跳过至的用户名。请检查列表，或重新开始。"
+  },
+  "checkpointSummary": {
+    "message": "已处理 $COUNT$ 个账号 · 上次处理到 $USERNAME$",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "username": {
+        "content": "$2"
+      }
+    }
+  },
+  "checkpointNoAccounts": {
+    "message": "任务已保存，尚未处理任何账号。"
+  },
+  "resumeDryRun": {
+    "message": "继续试运行"
+  },
+  "resumeLive": {
+    "message": "继续正式清理"
+  },
+  "startOver": {
+    "message": "从头开始"
+  },
+  "pauseCleaning": {
+    "message": "暂停并保存"
+  },
+  "pausingCleaning": {
+    "message": "处理完当前账号后暂停…"
+  },
+  "liveRun": {
+    "message": "正式清理"
+  },
+  "activeAccount": {
+    "message": "列表所属账号 $USERNAME$",
+    "placeholders": {
+      "username": {
+        "content": "$1"
+      }
+    }
+  },
+  "lastProcessedAccount": {
+    "message": "上次处理到 $USERNAME$",
+    "placeholders": {
+      "username": {
+        "content": "$1"
+      }
+    }
+  },
+  "checkpointRetryRemaining": {
+    "message": "有些账号未能处理成功，可以续跑重试。"
+  }
+}

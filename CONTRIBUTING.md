@@ -1,4 +1,4 @@
-# Contributing to X Bot Remover
+# Contributing to FollowSweep
 
 Thanks for your interest in contributing. Here’s how to get started and how we prefer to work.
 
@@ -14,7 +14,7 @@ Use Node 22 (see [.nvmrc](.nvmrc)) and Yarn for consistency with CI.
 ## Submitting changes
 
 1. **Open an issue first** for larger changes or new features so we can align on approach.
-2. **Fork (if needed)** and create a branch from `master`.
+2. **Fork (if needed)** and create a branch from the default branch.
 3. **Make your changes** and test them (load the built extension and verify behavior).
 4. **Open a pull request** with a clear description of what you changed and how to test it.
 
@@ -25,5 +25,9 @@ We’ll review and may ask for small edits. Once approved, your PR will be merge
 - **Keep it simple** – Prefer straightforward, readable solutions over clever ones.
 - **One clear approach** – Avoid “cascading fallbacks” (trying approach A, then B, then C). Pick one well-defined strategy and implement it.
 - **Modular code** – Keep logic understandable and avoid unnecessary coupling.
+
+## Translations
+
+Add a WebExtension `messages.json` under `public/_locales/<locale>/`, using the English catalog as the template. Set `uiLanguage` to the locale’s BCP 47 tag, such as `zh-CN`, and keep the message keys and placeholder names consistent across catalogs. Both browser builds package the catalogs automatically.
 
 If you have questions, open an issue and we’ll help.

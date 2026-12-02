@@ -1,8 +1,6 @@
-import { ContentMessage, FollowerData, FollowerStats, ProfileData, TechnicalSettings } from '../../types/extension';
-
-const delay = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
-
-
+import { AccountRow, CleaningOutcome, FollowerStats, ProfileData, StartCleaning, TechnicalSettings } from '../../types/extension';
+import { DEFAULT_TECHNICAL_SETTINGS } from '../../data/technicalSettings';
+import { applyRemoval, delay, findAccountElement, registerCleaningRunner, runCleaningList } from './cleaningRunner';
 
 class FollowerCleaner {
   private maxFollowers: number | null = null;
@@ -15,79 +13,15 @@ class FollowerCleaner {
   private removeBlacklistedCountries: boolean = false;
   private blacklistedCountries: Set<string> = new Set();
 
-  public keptCount: number = 0;
-  public removedCount: number = 0;
-  private removedProfiles: string[] = [];
-  public stopCleaning: boolean = false;
-  private skipUntilUsername: string | null = null;
   private usernamesToRemove: Set<string> = new Set();
 
-  private settings: TechnicalSettings = {
-    scrollDelay: 250,
-    actionDelay: 450,
-    hoverDelay: 350,
-    profileLoadDelay: 2000,
-    maxFollowerAttempts: 3,
-    maxHoverAttempts: 5,
-    maxScrollAttempts: 5
-  };
+  private settings = DEFAULT_TECHNICAL_SETTINGS;
 
   constructor() {
     // Load settings at initialization
     chrome.storage.sync.get(this.settings, (items) => {
       this.settings = items as TechnicalSettings;
     });
-  }
-
-  private async scrollToTop(): Promise<void> {
-    window.scrollTo(0, 0);
-    await delay(this.settings.scrollDelay);
-  }
-
-  private async scrollDown(): Promise<void> {
-    window.scrollBy(0, window.innerHeight / 2);
-    await delay(this.settings.scrollDelay);
-  }
-
-  private async findNextFollower(lastProcessedUsername: string | null): Promise<FollowerData | null> {
-    let attempts = 0;
-    const maxAttempts = this.settings.maxFollowerAttempts;
-
-    while (attempts < maxAttempts) {
-      const followerElements = document.querySelectorAll('[data-testid="cellInnerDiv"]');
-      let foundLast = !lastProcessedUsername;
-
-      for (const element of followerElements) {
-        const linkElement = element.querySelector('a[href^="/"][role="link"]') as HTMLAnchorElement;
-        if (!linkElement) continue;
-
-        const username = linkElement.getAttribute('href')?.slice(1);
-        if (!username) continue;
-
-        if (foundLast) {
-          const rect = element.getBoundingClientRect();
-          if (rect.top >= 0 && rect.bottom <= window.innerHeight) {
-            return { element, username };
-          }
-        }
-
-        if (username === lastProcessedUsername) {
-          foundLast = true;
-        }
-      }
-
-      if (attempts < maxAttempts - 1) {
-        console.log(`No follower found, attempt ${attempts + 1}/${maxAttempts}. Scrolling and retrying...`);
-        await delay(this.settings.scrollDelay);
-        await this.scrollDown();
-        await delay(this.settings.hoverDelay);
-      }
-
-      attempts++;
-    }
-
-    console.log("No follower found after multiple attempts");
-    return null;
   }
 
   private parseCount(text: string): number {
@@ -563,7 +497,7 @@ class FollowerCleaner {
   public async removeFollower(username: string): Promise<boolean> {
     console.log(`Attempting to remove follower: ${username}`);
 
-    const followerElement = await this.findFollowerElement(username);
+    const followerElement = findAccountElement(username);
     if (!followerElement) {
       console.log(`Follower element not found for: ${username}`);
       return false;
@@ -601,52 +535,19 @@ class FollowerCleaner {
     return false;
   }
 
-  public async findFollowerElement(username: string): Promise<Element | null> {
-    const followerElements = document.querySelectorAll('[data-testid="cellInnerDiv"]');
-    for (const element of followerElements) {
-      const linkElement = element.querySelector(`a[href="/${username}"]`);
-      if (linkElement) {
-        return element;
-      }
-    }
-    return null;
-  }
-
-  private async processFollower(followerData: FollowerData): Promise<void> {
+  private async processFollower(followerData: AccountRow): Promise<CleaningOutcome | undefined> {
     const { element, username } = followerData;
+    const remove = () => applyRemoval(this.isDryRun, username, () => this.removeFollower(username));
     console.log(`Processing follower: ${username}`);
 
     // Check if username is in the removal list
     if (this.usernamesToRemove.has(username)) {
       console.log(`User ${username} will be removed as it's in the forced removal list`);
-      try {
-        if (!this.isDryRun) {
-          const removed = await this.removeFollower(username);
-          if (removed) {
-            this.removedCount++;
-            this.removedProfiles.push(username);
-          } else {
-            this.keptCount++;
-          }
-        } else {
-          console.log(`[DRY RUN] Would remove ${username} (in forced removal list)`);
-          this.removedCount++;
-          this.removedProfiles.push(username);
-        }
-      } catch (error) {
-        console.error(`Error removing follower ${username}:`, error);
-      }
-      return;
+      return remove();
     }
 
     // Check country if enabled
     if (this.removeBlacklistedCountries && this.blacklistedCountries.size > 0) {
-      // Check if stop was requested
-      if (this.stopCleaning) {
-        console.log(`[Country Check] Stop requested, skipping country check for ${username}`);
-        return;
-      }
-      
       console.log(`[Country Check] Checking country for ${username}...`);
       
       const navigated = await this.navigateToAboutPage(username);
@@ -654,25 +555,11 @@ class FollowerCleaner {
         console.log(`[Country Check] Failed to navigate to about page for ${username}, skipping country check`);
         // Continue processing without country check
       } else {
-        // Check if stop was requested during navigation
-        if (this.stopCleaning) {
-          console.log(`[Country Check] Stop requested, aborting country check for ${username}`);
-          await this.navigateBackFromAboutPage();
-          return;
-        }
-        
         console.log(`[Country Check] Successfully navigated to about page for ${username}`);
         
         // Extract country from about page
         const country = await this.getAccountCountry();
         console.log(`[Country Check] Extracted country for ${username}: ${country || 'null'}`);
-        
-        // Check if stop was requested during extraction
-        if (this.stopCleaning) {
-          console.log(`[Country Check] Stop requested, aborting country check for ${username}`);
-          await this.navigateBackFromAboutPage();
-          return;
-        }
         
         // Navigate back to followers page
         await this.navigateBackFromAboutPage();
@@ -686,25 +573,7 @@ class FollowerCleaner {
         
         if (isBlacklisted) {
           console.log(`[Country Check] ${username} is from blacklisted country: ${normalizedCountry}. Removing...`);
-          try {
-            if (!this.isDryRun) {
-              const removed = await this.removeFollower(username);
-              if (removed) {
-                this.removedCount++;
-                this.removedProfiles.push(username);
-              } else {
-                this.keptCount++;
-              }
-            } else {
-              console.log(`[DRY RUN] Would remove ${username} (blacklisted country: ${normalizedCountry})`);
-              this.removedCount++;
-              this.removedProfiles.push(username);
-            }
-          } catch (error) {
-            console.error(`[Country Check] Error removing follower ${username}:`, error);
-            this.keptCount++;
-          }
-          return;
+          return remove();
         } else {
           console.log(`[Country Check] ${username} is not from a blacklisted country (country: ${country || 'unknown'}). Keeping...`);
           // Continue with normal processing
@@ -712,31 +581,12 @@ class FollowerCleaner {
       }
     }
 
-
-
     // Check for consecutive digits in username if enabled
     if (this.maxUsernameDigits !== null) {
       const consecutiveDigits = username.match(/\d+/g);
       if (consecutiveDigits && consecutiveDigits.some(digits => digits.length >= this.maxUsernameDigits!)) {
         console.log(`User ${username} would be removed due to ${this.maxUsernameDigits} or more consecutive digits in username`);
-        try {
-          if (!this.isDryRun) {
-            const removed = await this.removeFollower(username);
-            if (removed) {
-              this.removedCount++;
-              this.removedProfiles.push(username);
-            } else {
-              this.keptCount++;
-            }
-          } else {
-            console.log(`[DRY RUN] Would remove ${username}`);
-            this.removedCount++;
-            this.removedProfiles.push(username);
-          }
-        } catch (error) {
-          console.error(`Error processing follower ${username}:`, error);
-        }
-        return;
+        return remove();
       }
     }
 
@@ -744,7 +594,6 @@ class FollowerCleaner {
     const stats = await this.hoverAndGetStats(element);
     if (!stats) {
       console.log(`Could not get stats for ${username}, skipping...`);
-      this.keptCount++;
       return;
     }
 
@@ -756,8 +605,7 @@ class FollowerCleaner {
       const searchTextLower = this.bioMatchesText.toLowerCase();
       if (!bioLower.includes(searchTextLower)) {
         console.log(`Skipping profile ${username} as bio does not contain "${this.bioMatchesText}"`);
-        this.keptCount++;
-        return;
+        return 'kept';
       }
     }
 
@@ -765,19 +613,16 @@ class FollowerCleaner {
     if (this.maxFollowers === null) {
       if (this.minFollowing !== null && following < (this.minFollowing || 0)) {
         console.log(`Skipping profile ${username} as it doesn't match the criteria`);
-        this.keptCount++;
-        return;
+        return 'kept';
       }
     } else if (this.minFollowing === null) {
       if (this.maxFollowers !== null && followers > this.maxFollowers) {
         console.log(`Skipping profile ${username} as it doesn't match the criteria`);
-        this.keptCount++;
-        return;
+        return 'kept';
       }
     } else if (this.maxFollowers !== null && followers > this.maxFollowers || this.minFollowing !== null && following < this.minFollowing) {
       console.log(`Skipping profile ${username} as it doesn't match the criteria`);
-      this.keptCount++;
-      return;
+      return 'kept';
     }
 
     let profileData: ProfileData | null = null;
@@ -794,8 +639,7 @@ class FollowerCleaner {
       if (this.isProtectedAccount()) {
         console.log(`[Protected Account] ${username} is protected, skipping profile data collection`);
         await this.navigateBack();
-        this.keptCount++;
-        return;
+        return 'kept';
       }
 
       profileData = await this.collectProfileData();
@@ -832,189 +676,27 @@ class FollowerCleaner {
       (this.minPostAgeDays !== null && profileData.latestPostAgeDays !== null && profileData.latestPostAgeDays >= this.minPostAgeDays) ||
       (this.bioMatchesText !== null && profileData.bio && profileData.bio.toLowerCase().includes(this.bioMatchesText.toLowerCase()));
 
-    if (shouldRemove) {
-      console.log(`User ${username} ${this.isDryRun ? 'would be' : 'will be'} removed.`);
-      try {
-        if (!this.isDryRun) {
-          const removed = await this.removeFollower(username);
-          if (removed) {
-            this.removedCount++;
-            this.removedProfiles.push(username);
-          } else {
-            this.keptCount++;
-          }
-        } else {
-          console.log(`[DRY RUN] Would remove ${username}`);
-          this.removedCount++;
-          this.removedProfiles.push(username);
-        }
-      } catch (error) {
-        console.error(`Error processing follower ${username}:`, error);
-      }
-    } else {
-      this.keptCount++;
-    }
-
+    const outcome = shouldRemove ? await remove() : 'kept';
     await delay(this.settings.actionDelay);
+    return outcome;
   }
 
-  public async processFollowers(): Promise<void> {
-    console.log("Starting to process followers");
-    try {
-      await this.scrollToTop();
+  public start(request: StartCleaning, signal: AbortSignal) {
+    const { rules } = request;
+    this.maxFollowers = rules.maxFollowers;
+    this.minFollowing = rules.minFollowing;
+    this.maxPosts = rules.maxPosts;
+    this.maxUsernameDigits = rules.usernameDigits;
+    this.minPostAgeDays = rules.minPostAgeDays;
+    this.bioMatchesText = rules.bioMatchesText;
+    this.isDryRun = rules.isDryRun;
+    this.removeBlacklistedCountries = rules.removeBlacklistedCountries;
+    this.blacklistedCountries = new Set(rules.blacklistedCountries);
+    this.usernamesToRemove = new Set(rules.usernamesToRemove);
 
-      let lastProcessedUsername: string | null = null;
-      let followerCount = 0;
-      let noNewFollowersCount = 0;
-      let foundSkipUsername = !this.skipUntilUsername; // If no skip username, start processing immediately
-
-      // Skip until we find the specified username
-      if (this.skipUntilUsername && !foundSkipUsername) {
-        console.log(`Skipping until username: ${this.skipUntilUsername}`);
-        while (!foundSkipUsername && !this.stopCleaning) {
-          const nextFollower = await this.findNextFollower(lastProcessedUsername);
-          if (nextFollower) {
-            lastProcessedUsername = nextFollower.username;
-            noNewFollowersCount = 0;
-            
-            // Check if we found the username to skip until
-            if (nextFollower.username === this.skipUntilUsername) {
-              console.log(`Found skip username: ${this.skipUntilUsername}. Starting processing from next follower.`);
-              foundSkipUsername = true;
-            }
-          } else {
-            await this.scrollDown();
-            noNewFollowersCount++;
-            if (noNewFollowersCount >= 5) {
-              console.log(`Could not find skip username: ${this.skipUntilUsername}. Starting processing from current position.`);
-              foundSkipUsername = true;
-              break;
-            }
-          }
-        }
-      }
-
-      noNewFollowersCount = 0;
-
-      while (!this.stopCleaning) {
-        console.log(`[Processing Loop] Looking for next follower after: ${lastProcessedUsername || 'start'}`);
-        
-        // Check stop flag before each operation
-        if (this.stopCleaning) {
-          console.log("[Processing Loop] Stop requested, exiting loop");
-          break;
-        }
-        
-        const nextFollower = await this.findNextFollower(lastProcessedUsername);
-
-        if (this.stopCleaning) {
-          console.log("[Processing Loop] Stop requested, exiting loop");
-          break;
-        }
-
-        if (nextFollower) {
-          console.log(`[Processing Loop] Found next follower: ${nextFollower.username}`);
-          noNewFollowersCount = 0;
-          await this.processFollower(nextFollower);
-          
-          // Check stop flag after processing
-          if (this.stopCleaning) {
-            console.log("[Processing Loop] Stop requested, exiting loop");
-            break;
-          }
-          
-          lastProcessedUsername = nextFollower.username;
-          followerCount++;
-
-          // Send updateProgress without callback - it's a fire-and-forget notification
-          chrome.runtime.sendMessage({
-            action: 'updateProgress',
-            kept: this.keptCount,
-            removed: this.removedCount
-          });
-        } else {
-          console.log(`[Processing Loop] No follower found, scrolling...`);
-          await this.scrollDown();
-          
-          // Check stop flag after scrolling
-          if (this.stopCleaning) {
-            console.log("[Processing Loop] Stop requested, exiting loop");
-            break;
-          }
-          
-          noNewFollowersCount++;
-
-          if (noNewFollowersCount >= 5) {
-            console.log("[Processing Loop] No new followers found after multiple scrolls. Assuming end of list.");
-            break;
-          }
-        }
-      }
-
-      console.log("Processing complete.");
-      console.log(`Total processed: ${followerCount}`);
-      console.log(`Kept: ${this.keptCount}`);
-      console.log(`Removed: ${this.removedCount}`);
-      console.log("Removed profiles:", this.removedProfiles);
-
-      chrome.runtime.sendMessage({
-        action: 'cleaningComplete',
-        kept: this.keptCount,
-        removed: this.removedCount
-      });
-    } catch (error) {
-      console.error("Error during follower processing:", error);
-      chrome.runtime.sendMessage({
-        action: 'cleaningError',
-        error: (error as Error).message
-      });
-    }
+    return runCleaningList(request, this.settings, signal, account => this.processFollower(account));
   }
-
-  public start(settings: ContentMessage): void {
-    if (settings.action === 'start' && settings.pageType === 'followers') {
-      this.maxFollowers = settings.maxFollowers;
-      this.minFollowing = settings.minFollowing;
-      this.maxPosts = settings.maxPosts;
-      this.skipUntilUsername = settings.skipUntilUsername || null;
-      this.maxUsernameDigits = settings.usernameDigits;
-      this.minPostAgeDays = settings.minPostAgeDays;
-      this.bioMatchesText = settings.bioMatchesText;
-      this.isDryRun = settings.isDryRun;
-      this.removeBlacklistedCountries = settings.removeBlacklistedCountries || false;
-      this.blacklistedCountries = new Set(settings.blacklistedCountries || []);
-      this.stopCleaning = false;
-      this.usernamesToRemove = new Set(settings.usernamesToRemove || []);
-
-      console.log(`Starting cleaning with settings:`, settings);
-      this.processFollowers().catch(error => {
-        console.error("Error in processFollowers:", error);
-        chrome.runtime.sendMessage({
-          action: 'cleaningError',
-          error: error.message
-        });
-      });
-    }
-  }
-
-  public stop(): void {
-    this.stopCleaning = true;
-    console.log("Received stop cleaning request");
-  }
-
 }
 
-// Initialize the cleaner
 const cleaner = new FollowerCleaner();
-
-chrome.runtime.onMessage.addListener((request: ContentMessage, sender, sendResponse) => {
-  if (request.action === 'start' && request.pageType === 'followers') {
-    cleaner.start(request);
-    sendResponse({ received: true });
-  } else if (request.action === 'stopCleaning') {
-    cleaner.stop();
-    sendResponse({ stopped: true });
-  }
-});
-
-console.log("Content script loaded. Waiting for start message.");
+registerCleaningRunner('followers', (request, signal) => cleaner.start(request, signal));

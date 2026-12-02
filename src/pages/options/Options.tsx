@@ -1,20 +1,57 @@
 import React, { useState, useEffect } from 'react';
-import { TechnicalSettings, StorageData } from '../../types/extension';
-import { ALL_COUNTRIES, PREDEFINED_SETS } from '../../data/countries';
+import { TechnicalSettings } from '../../types/extension';
+import { COUNTRY_REGION_CODES, PREDEFINED_SETS } from '../../data/countries';
+import { DEFAULT_TECHNICAL_SETTINGS } from '../../data/technicalSettings';
+import { t, type MessageKey } from '../../i18n';
 import './Options.css';
 
-const defaultSettings: TechnicalSettings = {
-  scrollDelay: 250,
-  actionDelay: 450,
-  hoverDelay: 350,
-  profileLoadDelay: 2000,
-  maxFollowerAttempts: 3,
-  maxHoverAttempts: 5,
-  maxScrollAttempts: 5
+const technicalSettingGroups = [
+  {
+    title: 'timingDelays',
+    fields: [
+      { key: 'scrollDelay', min: 100, max: 2000 },
+      { key: 'actionDelay', min: 300, max: 2000 },
+      { key: 'hoverDelay', min: 200, max: 1000 },
+      { key: 'profileLoadDelay', min: 1000, max: 5000 }
+    ]
+  },
+  {
+    title: 'retrySettings',
+    fields: [
+      { key: 'maxFollowerAttempts', min: 1, max: 10 },
+      { key: 'maxHoverAttempts', min: 1, max: 10 },
+      { key: 'maxScrollAttempts', min: 1, max: 10 }
+    ]
+  }
+] as const;
+
+type PresetName = keyof typeof PREDEFINED_SETS;
+
+const presetLabels: Record<PresetName, MessageKey> = {
+  Africa: 'regionAfrica',
+  Asia: 'regionAsia',
+  Europe: 'regionEurope',
+  'North America': 'regionNorthAmerica',
+  'South America': 'regionSouthAmerica',
+  Oceania: 'regionOceania',
+  'Southeast Asia': 'regionSoutheastAsia',
+  'Middle East': 'regionMiddleEast',
+  'Central America': 'regionCentralAmerica',
+  Caribbean: 'regionCaribbean',
+  Balkans: 'regionBalkans',
+  Scandinavia: 'regionScandinavia',
+  'Gulf States': 'regionGulfStates'
 };
 
+const language = t('uiLanguage');
+const regionNames = language === 'en' ? null : new Intl.DisplayNames(language, { type: 'region', fallback: 'none' });
+const countryOptions = Object.entries(COUNTRY_REGION_CODES).map(([country, regionCode]) => ({
+  country,
+  label: regionCode ? regionNames?.of(regionCode) ?? country : t('regionEastAsiaPacific')
+}));
+
 export default function Options() {
-  const [settings, setSettings] = useState<TechnicalSettings>(defaultSettings);
+  const [settings, setSettings] = useState<TechnicalSettings>(DEFAULT_TECHNICAL_SETTINGS);
   const [usernamesToRemove, setUsernamesToRemove] = useState<string>('');
   const [blacklistedCountries, setBlacklistedCountries] = useState<string[]>([]);
   const [statusMessage, setStatusMessage] = useState<string>('');
@@ -27,7 +64,7 @@ export default function Options() {
   }, []);
 
   const loadSettings = () => {
-    chrome.storage.sync.get(defaultSettings, (items) => {
+    chrome.storage.sync.get(DEFAULT_TECHNICAL_SETTINGS, (items) => {
       setSettings(items as TechnicalSettings);
     });
   };
@@ -50,14 +87,14 @@ export default function Options() {
 
   const saveSettings = () => {
     chrome.storage.sync.set(settings, () => {
-      showMessage('Settings saved successfully!', 'success');
+      showMessage(t('settingsSaved'), 'success');
     });
   };
 
   const resetSettings = () => {
-    chrome.storage.sync.set(defaultSettings, () => {
-      setSettings(defaultSettings);
-      showMessage('Settings reset to defaults!', 'success');
+    chrome.storage.sync.set(DEFAULT_TECHNICAL_SETTINGS, () => {
+      setSettings(DEFAULT_TECHNICAL_SETTINGS);
+      showMessage(t('settingsReset'), 'success');
     });
   };
 
@@ -72,7 +109,7 @@ export default function Options() {
     chrome.storage.local.set({
       usernamesToRemove: usernames
     }, () => {
-      showMessage('Usernames saved successfully!', 'success');
+      showMessage(t('usernamesSaved'), 'success');
     });
   };
 
@@ -89,167 +126,84 @@ export default function Options() {
     setSettings(prev => ({ ...prev, [key]: value }));
   };
 
+  const saveBlacklistedCountries = (countries: string[], message: string) => {
+    setBlacklistedCountries(countries);
+    chrome.storage.local.set({ blacklistedCountries: countries }, () => {
+      showMessage(message, 'success');
+    });
+  };
+
   const handleCountryToggle = (country: string) => {
-    setBlacklistedCountries(prev => {
-      const newList = prev.includes(country)
-        ? prev.filter(c => c !== country)
-        : [...prev, country];
-      chrome.storage.local.set({ blacklistedCountries: newList }, () => {
-        showMessage('Countries updated!', 'success');
-      });
-      return newList;
-    });
+    const countries = blacklistedCountries.includes(country)
+      ? blacklistedCountries.filter(selected => selected !== country)
+      : [...blacklistedCountries, country];
+    saveBlacklistedCountries(countries, t('countriesUpdated'));
   };
 
-  const handlePredefinedSetSelect = (setName: string) => {
-    const countries = PREDEFINED_SETS[setName as keyof typeof PREDEFINED_SETS] || [];
-    setBlacklistedCountries(prev => {
-      const newList = [...new Set([...prev, ...countries])];
-      chrome.storage.local.set({ blacklistedCountries: newList }, () => {
-        showMessage(`${setName} countries selected!`, 'success');
-      });
-      return newList;
-    });
-  };
-
-  const handleClearAllCountries = () => {
-    setBlacklistedCountries([]);
-    chrome.storage.local.set({ blacklistedCountries: [] }, () => {
-      showMessage('All countries cleared!', 'success');
-    });
+  const handlePredefinedSetSelect = (setName: PresetName) => {
+    const countries = [...new Set([...blacklistedCountries, ...PREDEFINED_SETS[setName]])];
+    saveBlacklistedCountries(countries, t('presetSelected', t(presetLabels[setName])));
   };
 
   return (
     <div className="container">
-      <h1>X Bot Remover - Technical Settings</h1>
+      <h1>{t('optionsTitle')}</h1>
       <p className="warning">
-        Only modify these settings if you understand their impact on the extension's functionality.
+        {t('settingsWarning')}
       </p>
 
-      <div className="settings-group">
-        <h2>Timing Delays (milliseconds)</h2>
-        <div className="setting">
-          <label htmlFor="scrollDelay">Scroll Delay:</label>
-          <input
-            type="number"
-            id="scrollDelay"
-            min="100"
-            max="2000"
-            value={settings.scrollDelay}
-            onChange={(e) => handleSettingChange('scrollDelay', parseInt(e.target.value))}
-          />
-          <span className="help-text">Time to wait after scrolling (default: 250)</span>
+      {technicalSettingGroups.map(({ title, fields }) => (
+        <div className="settings-group" key={title}>
+          <h2>{t(title)}</h2>
+          {fields.map(({ key, min, max }) => (
+            <div className="setting" key={key}>
+              <label htmlFor={key}>{t(`${key}Label`)}</label>
+              <input
+                type="number"
+                id={key}
+                min={min}
+                max={max}
+                value={settings[key]}
+                onChange={(e) => handleSettingChange(key, parseInt(e.target.value))}
+              />
+              <span className="help-text">{t(`${key}Help`, String(DEFAULT_TECHNICAL_SETTINGS[key]))}</span>
+            </div>
+          ))}
         </div>
-        <div className="setting">
-          <label htmlFor="actionDelay">Action Delay:</label>
-          <input
-            type="number"
-            id="actionDelay"
-            min="300"
-            max="2000"
-            value={settings.actionDelay}
-            onChange={(e) => handleSettingChange('actionDelay', parseInt(e.target.value))}
-          />
-          <span className="help-text">Time between major actions (default: 450)</span>
-        </div>
-        <div className="setting">
-          <label htmlFor="hoverDelay">Hover Delay:</label>
-          <input
-            type="number"
-            id="hoverDelay"
-            min="200"
-            max="1000"
-            value={settings.hoverDelay}
-            onChange={(e) => handleSettingChange('hoverDelay', parseInt(e.target.value))}
-          />
-          <span className="help-text">Time to wait for hover card to appear (default: 350)</span>
-        </div>
-        <div className="setting">
-          <label htmlFor="profileLoadDelay">Profile Load Delay:</label>
-          <input
-            type="number"
-            id="profileLoadDelay"
-            min="1000"
-            max="5000"
-            value={settings.profileLoadDelay}
-            onChange={(e) => handleSettingChange('profileLoadDelay', parseInt(e.target.value))}
-          />
-          <span className="help-text">Time to wait for profile page to load (default: 2000)</span>
-        </div>
-      </div>
-
-      <div className="settings-group">
-        <h2>Retry Settings</h2>
-        <div className="setting">
-          <label htmlFor="maxFollowerAttempts">Max Follower Find Attempts:</label>
-          <input
-            type="number"
-            id="maxFollowerAttempts"
-            min="1"
-            max="10"
-            value={settings.maxFollowerAttempts}
-            onChange={(e) => handleSettingChange('maxFollowerAttempts', parseInt(e.target.value))}
-          />
-          <span className="help-text">Maximum attempts to find next follower (default: 3)</span>
-        </div>
-        <div className="setting">
-          <label htmlFor="maxHoverAttempts">Max Hover Card Attempts:</label>
-          <input
-            type="number"
-            id="maxHoverAttempts"
-            min="1"
-            max="10"
-            value={settings.maxHoverAttempts}
-            onChange={(e) => handleSettingChange('maxHoverAttempts', parseInt(e.target.value))}
-          />
-          <span className="help-text">Maximum attempts to load hover card (default: 5)</span>
-        </div>
-        <div className="setting">
-          <label htmlFor="maxScrollAttempts">Max Scroll Attempts:</label>
-          <input
-            type="number"
-            id="maxScrollAttempts"
-            min="1"
-            max="10"
-            value={settings.maxScrollAttempts}
-            onChange={(e) => handleSettingChange('maxScrollAttempts', parseInt(e.target.value))}
-          />
-          <span className="help-text">Maximum attempts to find new followers by scrolling (default: 5)</span>
-        </div>
-      </div>
+      ))}
 
       <div className="form-group">
-        <label htmlFor="usernamesToRemove">Usernames to Remove (comma-separated):</label>
+        <label htmlFor="usernamesToRemove">{t('usernamesLabel')}</label>
         <textarea
           id="usernamesToRemove"
           rows={4}
-          placeholder="Enter usernames to remove (e.g., user1, user2, user3)"
+          placeholder={t('usernamesPlaceholder')}
           value={usernamesToRemove}
           onChange={(e) => handleUsernamesChange(e.target.value)}
         />
         <small className="help-text">
-          These users will be removed regardless of other criteria. One username per line or comma-separated.
+          {t('usernamesHelp')}
         </small>
       </div>
 
       <div className="form-group">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
-          <label htmlFor="blacklistedCountries">Blacklisted Countries:</label>
+          <label htmlFor="blacklistedCountries">{t('blacklistedCountriesLabel')}</label>
           <div style={{ display: 'flex', gap: '10px' }}>
             <button
               type="button"
-              onClick={handleClearAllCountries}
+              onClick={() => saveBlacklistedCountries([], t('countriesCleared'))}
               style={{ padding: '5px 10px', fontSize: '0.9em', background: '#E76F51' }}
             >
-              Clear All
+              {t('clearAll')}
             </button>
           </div>
         </div>
         
         <div style={{ marginBottom: '15px' }}>
-          <label style={{ display: 'block', marginBottom: '8px', fontWeight: 'bold' }}>Predefined Sets:</label>
+          <label style={{ display: 'block', marginBottom: '8px', fontWeight: 'bold' }}>{t('predefinedSets')}</label>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-            {Object.keys(PREDEFINED_SETS).map(setName => (
+            {(Object.keys(PREDEFINED_SETS) as PresetName[]).map(setName => (
               <button
                 key={setName}
                 type="button"
@@ -264,12 +218,12 @@ export default function Options() {
                   cursor: 'pointer'
                 }}
               >
-                {setName}
+                {t(presetLabels[setName])}
               </button>
             ))}
           </div>
           <small className="help-text" style={{ display: 'block', marginTop: '8px' }}>
-            Click a predefined set to automatically select all countries in that region/continent.
+            {t('predefinedSetsHelp')}
           </small>
         </div>
 
@@ -282,7 +236,7 @@ export default function Options() {
           background: '#264653'
         }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '8px' }}>
-            {ALL_COUNTRIES.map(country => (
+            {countryOptions.map(({ country, label }) => (
               <label
                 key={country}
                 style={{
@@ -301,19 +255,19 @@ export default function Options() {
                   onChange={() => handleCountryToggle(country)}
                   style={{ cursor: 'pointer' }}
                 />
-                <span>{country}</span>
+                <span>{label}</span>
               </label>
             ))}
           </div>
         </div>
         <small className="help-text" style={{ display: 'block', marginTop: '8px' }}>
-          Selected countries: {blacklistedCountries.length}. Accounts from these countries will be removed when "Remove blacklisted Countries" is enabled.
+          {t('blacklistedCountriesHelp', String(blacklistedCountries.length), t('removeBlacklistedCountriesLabel'))}
         </small>
       </div>
 
       <div className="button-container">
-        <button id="save" onClick={saveSettings}>Save Settings</button>
-        <button id="reset" onClick={resetSettings}>Reset to Defaults</button>
+        <button id="save" onClick={saveSettings}>{t('saveSettings')}</button>
+        <button id="reset" onClick={resetSettings}>{t('resetSettings')}</button>
       </div>
 
       {statusMessage && (

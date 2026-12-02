@@ -1,0 +1,379 @@
+{
+  "extName": {
+    "message": "FollowSweep"
+  },
+  "extDescription": {
+    "message": "Clean up your X followers and following with custom rules, test runs, and resumable progress."
+  },
+  "uiLanguage": {
+    "message": "en"
+  },
+  "popupHeading": {
+    "message": "FollowSweep"
+  },
+  "popupTagline": {
+    "message": "X followers and following"
+  },
+  "optionsTitle": {
+    "message": "FollowSweep - Technical Settings"
+  },
+  "optionsLink": {
+    "message": "Technical Settings"
+  },
+  "navigateToPageWithExamples": {
+    "message": "Please navigate to your X.com followers or following page.\n$FOLLOWERS_URL$\n$FOLLOWING_URL$",
+    "placeholders": {
+      "followers_url": {
+        "content": "$1"
+      },
+      "following_url": {
+        "content": "$2"
+      }
+    }
+  },
+  "cleaningComplete": {
+    "message": "Cleaning complete!"
+  },
+  "removeFollowersMatchingRules": {
+    "message": "Remove followers matching these rules"
+  },
+  "unfollowAccountsMatchingRules": {
+    "message": "Unfollow accounts matching these rules"
+  },
+  "minFollowingLabel": {
+    "message": "Following >"
+  },
+  "maxFollowersLabel": {
+    "message": "Followers <"
+  },
+  "maxPostsLabel": {
+    "message": "Post count ≤"
+  },
+  "usernameDigitsLabel": {
+    "message": "Consecutive digits in username ≥"
+  },
+  "bioMatchesLabel": {
+    "message": "Bio contains"
+  },
+  "bioMatchesPlaceholder": {
+    "message": "Enter text to match in bio"
+  },
+  "removeBlacklistedCountriesLabel": {
+    "message": "Remove accounts from blocked locations"
+  },
+  "inactivityDaysLabel": {
+    "message": "Days inactive ≥"
+  },
+  "skipUntilUsernameLabel": {
+    "message": "Skip until user"
+  },
+  "skipUntilUsernamePlaceholder": {
+    "message": "Enter target username"
+  },
+  "removeFollowersWarning": {
+    "message": "Removing followers cannot be undone."
+  },
+  "unfollowAccountsWarning": {
+    "message": "Unfollowing accounts cannot be undone."
+  },
+  "enableRuleWarning": {
+    "message": "Please enable at least one rule"
+  },
+  "dryRun": {
+    "message": "Test Run"
+  },
+  "startCleaning": {
+    "message": "Start Cleaning"
+  },
+  "start": {
+    "message": "Start"
+  },
+  "keepTabOpen": {
+    "message": "Avoid using this tab for other activity while cleaning runs. You can switch to another tab. To force the extension to stop, refresh this page."
+  },
+  "processed": {
+    "message": "Processed"
+  },
+  "kept": {
+    "message": "Kept"
+  },
+  "removed": {
+    "message": "Removed"
+  },
+  "unfollowed": {
+    "message": "Unfollowed"
+  },
+  "settingsWarning": {
+    "message": "Only modify these settings if you understand their impact on the extension's functionality."
+  },
+  "timingDelays": {
+    "message": "Timing Delays (milliseconds)"
+  },
+  "scrollDelayLabel": {
+    "message": "Scroll Delay"
+  },
+  "scrollDelayHelp": {
+    "message": "Time to wait after scrolling (default $VALUE$)",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "actionDelayLabel": {
+    "message": "Action Delay"
+  },
+  "actionDelayHelp": {
+    "message": "Time between major actions (default $VALUE$)",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "hoverDelayLabel": {
+    "message": "Hover Delay"
+  },
+  "hoverDelayHelp": {
+    "message": "Time to wait for hover card to appear (default $VALUE$)",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "profileLoadDelayLabel": {
+    "message": "Profile Load Delay"
+  },
+  "profileLoadDelayHelp": {
+    "message": "Time to wait for profile page to load (default $VALUE$)",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "retrySettings": {
+    "message": "Retry Settings"
+  },
+  "maxFollowerAttemptsLabel": {
+    "message": "Max Follower Find Attempts"
+  },
+  "maxFollowerAttemptsHelp": {
+    "message": "Maximum attempts to find the next follower (default $VALUE$)",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "maxHoverAttemptsLabel": {
+    "message": "Max Hover Card Attempts"
+  },
+  "maxHoverAttemptsHelp": {
+    "message": "Maximum attempts to load a hover card (default $VALUE$)",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "maxScrollAttemptsLabel": {
+    "message": "Max Scroll Attempts"
+  },
+  "maxScrollAttemptsHelp": {
+    "message": "Maximum attempts to find new followers by scrolling (default $VALUE$)",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "usernamesLabel": {
+    "message": "Usernames to Remove (comma-separated)"
+  },
+  "usernamesPlaceholder": {
+    "message": "Enter usernames to remove (e.g. user1, user2, user3)"
+  },
+  "usernamesHelp": {
+    "message": "These accounts will be removed regardless of other criteria. Enter one username per line or separate them with commas."
+  },
+  "blacklistedCountriesLabel": {
+    "message": "Blocked Locations"
+  },
+  "clearAll": {
+    "message": "Clear All"
+  },
+  "predefinedSets": {
+    "message": "Predefined Sets"
+  },
+  "predefinedSetsHelp": {
+    "message": "Select a preset to add all locations in that group."
+  },
+  "blacklistedCountriesHelp": {
+    "message": "Selected locations ($COUNT$). Accounts from these locations will be removed when “$RULE$” is enabled.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "rule": {
+        "content": "$2"
+      }
+    }
+  },
+  "saveSettings": {
+    "message": "Save Settings"
+  },
+  "resetSettings": {
+    "message": "Reset to Defaults"
+  },
+  "settingsSaved": {
+    "message": "Settings saved successfully!"
+  },
+  "settingsReset": {
+    "message": "Settings reset to defaults!"
+  },
+  "usernamesSaved": {
+    "message": "Usernames saved successfully!"
+  },
+  "countriesUpdated": {
+    "message": "Locations updated!"
+  },
+  "presetSelected": {
+    "message": "Locations in $REGION$ selected!",
+    "placeholders": {
+      "region": {
+        "content": "$1"
+      }
+    }
+  },
+  "countriesCleared": {
+    "message": "All locations cleared!"
+  },
+  "regionAfrica": {
+    "message": "Africa"
+  },
+  "regionAsia": {
+    "message": "Asia"
+  },
+  "regionEurope": {
+    "message": "Europe"
+  },
+  "regionNorthAmerica": {
+    "message": "North America"
+  },
+  "regionSouthAmerica": {
+    "message": "South America"
+  },
+  "regionOceania": {
+    "message": "Oceania"
+  },
+  "regionSoutheastAsia": {
+    "message": "Southeast Asia"
+  },
+  "regionMiddleEast": {
+    "message": "Middle East"
+  },
+  "regionCentralAmerica": {
+    "message": "Central America"
+  },
+  "regionCaribbean": {
+    "message": "Caribbean"
+  },
+  "regionBalkans": {
+    "message": "Balkans"
+  },
+  "regionScandinavia": {
+    "message": "Scandinavia"
+  },
+  "regionGulfStates": {
+    "message": "Gulf States"
+  },
+  "regionEastAsiaPacific": {
+    "message": "East Asia & Pacific"
+  },
+  "noActiveTab": {
+    "message": "No active tab found"
+  },
+  "openFollowersPage": {
+    "message": "Please open the followers page to remove followers."
+  },
+  "openFollowingPage": {
+    "message": "Please open the following page to unfollow accounts."
+  },
+  "cannotStartOnFollowersPage": {
+    "message": "Could not start cleaning. Open your X.com followers page and refresh it if you just installed the extension."
+  },
+  "cannotStartOnFollowingPage": {
+    "message": "Could not start cleaning. Open your X.com following page and refresh it if you just installed the extension."
+  },
+  "cleaningAlreadyRunning": {
+    "message": "Cleaning is already running"
+  },
+  "checkpointUnavailable": {
+    "message": "This saved task is unavailable."
+  },
+  "checkpointStorageError": {
+    "message": "Could not read or save cleaning progress. Try reopening the extension."
+  },
+  "checkpointPaused": {
+    "message": "Paused. Progress saved."
+  },
+  "checkpointFailed": {
+    "message": "Task interrupted. You can continue from saved progress."
+  },
+  "checkpointSkipMissing": {
+    "message": "Could not find the username to skip to. Check the list or start over."
+  },
+  "checkpointSummary": {
+    "message": "$COUNT$ processed · Last account $USERNAME$",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "username": {
+        "content": "$2"
+      }
+    }
+  },
+  "checkpointNoAccounts": {
+    "message": "Task saved. No accounts processed yet."
+  },
+  "resumeDryRun": {
+    "message": "Resume Test Run"
+  },
+  "resumeLive": {
+    "message": "Resume Cleaning"
+  },
+  "startOver": {
+    "message": "Start Over"
+  },
+  "pauseCleaning": {
+    "message": "Pause and Save"
+  },
+  "pausingCleaning": {
+    "message": "Pausing After Current Account…"
+  },
+  "liveRun": {
+    "message": "Live cleaning"
+  },
+  "activeAccount": {
+    "message": "List owner $USERNAME$",
+    "placeholders": {
+      "username": {
+        "content": "$1"
+      }
+    }
+  },
+  "lastProcessedAccount": {
+    "message": "Last account $USERNAME$",
+    "placeholders": {
+      "username": {
+        "content": "$1"
+      }
+    }
+  },
+  "checkpointRetryRemaining": {
+    "message": "Some accounts could not be processed. Continue the task to retry them."
+  }
+}

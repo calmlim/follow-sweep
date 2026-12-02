@@ -1,24 +1,21 @@
-# X Bot Remover
+# FollowSweep
 
-X Bot Remover is a browser extension that automates removal of X (Twitter) bot followers from your own account. It uses adjustable rules to identify bots and can also be used to clean your followers or following list.
+FollowSweep is a Chrome and Firefox extension for cleaning up your X followers and following lists. Set your own rules, preview which accounts match, and pause long cleanups to continue later.
 
-[More details here](https://vanderwalt.de/blog/x-bot-remover)
+关注清理助手支持按规则整理 X 的粉丝和关注列表，可以先试运行，也可以暂停后继续清理。
 
 ## Features
 
 - **Adjustable rules** – Configure thresholds for followers, following count, post count, username patterns, bio text, and more.
 - **Dry run** – Preview which accounts would be removed without making changes.
+- **Pause and resume** – Save progress locally by list owner, list type, and run mode. Reopen the same list to resume with the saved rules. The extension scrolls through the list and skips accounts already processed for that task.
 - **Blacklisted countries** – Optionally exclude accounts by location.
 - **Chrome and Firefox** – Build for either browser from the same codebase.
+- **Localized interface** – The extension follows your browser’s display language. English and Simplified Chinese are available, with English as the fallback.
+
+The cleanup scripts still use English labels on X for some actions. Keep X’s display language set to English when running a cleanup.
 
 ## Installation
-
-### From the store
-
-- **Chrome:** [Chrome Web Store](https://chromewebstore.google.com/detail/x-bot-remover/aohkhfmnpbofebaljcienghochiiohno)
-
-
-### Build from source
 
 1. **Prerequisites:** Node.js 22 and [Yarn](https://yarnpkg.com/). A [.nvmrc](.nvmrc) file is included for Node version management.
 2. **Install and build:**
@@ -52,7 +49,7 @@ This project is licensed under the MIT License – see [LICENSE](LICENSE).
 
 ## Acknowledgments
 
-Built with [vite-web-extension](https://github.com/JohnBra/vite-web-extension) by [JohnBra](https://github.com/JohnBra) (MIT).
+FollowSweep is based on [X Bot Remover](https://github.com/vanrohan/xbotremover) by [vanrohan](https://github.com/vanrohan). The original project uses [vite-web-extension](https://github.com/JohnBra/vite-web-extension) by [JohnBra](https://github.com/JohnBra) (MIT).
 
 ## Contributing
 

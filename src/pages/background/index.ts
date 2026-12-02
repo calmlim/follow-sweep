@@ -1,148 +1,185 @@
-import { CleaningState, BackgroundMessage, MessageResponse, CleaningSettings } from '../../types/extension';
+import { t } from '../../i18n';
+import { accountNamePattern, cleaningJobKey, getCleaningList } from '../../data/cleaningList';
+import type {
+  BackgroundMessage, CleaningCheckpoint, CleaningJob, CleaningRules, CleaningRun, CleaningState, ContentMessage, MessageResponse
+} from '../../types/extension';
+import { getJob, getProcessedAccounts, saveAccount, saveJob } from './cleaningProgress';
 
-console.log("Background worker loaded");
+const activeRunKey = 'activeCleaningRun';
 
-let cleaningState: CleaningState = {
-  isRunning: false,
-  tabId: null,
-  kept: 0,
-  removed: 0,
-  pageType: undefined
-};
+async function getRun(): Promise<CleaningRun | undefined> {
+  return (await chrome.storage.session.get(activeRunKey))[activeRunKey] as CleaningRun | undefined;
+}
 
-chrome.runtime.onMessage.addListener((request: BackgroundMessage, sender, sendResponse) => {
-  switch (request.action) {
-    case 'startCleaning':
-      if (!cleaningState.isRunning) {
-        chrome.storage.local.get(['usernamesToRemove'], (result) => {
-          const usernamesToRemove = new Set(
-            (result.usernamesToRemove || '')
-              .split(/[\s,]+/)
-              .map((u: string) => u.trim())
-              .filter((u: string) => u)
-          );
-
-          chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-            if (!tabs[0]?.id) {
-              sendResponse({ error: 'No active tab found' });
-              return;
-            }
-
-            // Validate page type matches URL
-            const url = tabs[0].url || '';
-            const isFollowersPage = url.match(/https?:\/\/(www\.)?(twitter|x)\.com\/[^/]+\/followers/);
-            const isFollowingPage = url.match(/https?:\/\/(www\.)?(twitter|x)\.com\/[^/]+\/following/);
-            
-            if (request.pageType === 'followers' && !isFollowersPage) {
-              sendResponse({ error: 'Please navigate to the followers page to clean followers' });
-              return;
-            }
-            
-            if (request.pageType === 'following' && !isFollowingPage) {
-              sendResponse({ error: 'Please navigate to the following page to clean following' });
-              return;
-            }
-
-            cleaningState = {
-              isRunning: true,
-              tabId: tabs[0].id,
-              kept: 0,
-              removed: 0,
-              pageType: request.pageType
-            };
-            
-            chrome.storage.local.get(['blacklistedCountries'], (countryResult) => {
-              const blacklistedCountries = (countryResult.blacklistedCountries || []) as string[];
-              
-              const settings: CleaningSettings & { usernamesToRemove: string[] } = {
-                maxFollowers: request.maxFollowers,
-                minFollowing: request.minFollowing,
-                maxPosts: request.maxPosts,
-                skipUntilUsername: request.skipUntilUsername,
-                usernameDigits: request.usernameDigits,
-                minPostAgeDays: request.minPostAgeDays,
-                bioMatchesText: request.bioMatchesText,
-                isDryRun: request.isDryRun,
-                removeBlacklistedCountries: request.removeBlacklistedCountries,
-                blacklistedCountries: request.removeBlacklistedCountries ? blacklistedCountries : [],
-                usernamesToRemove: Array.from(usernamesToRemove) as string[]
-              };
-
-              // Content script is already loaded via manifest, just send the message
-              chrome.tabs.sendMessage(tabs[0].id as number, {
-                action: 'start',
-                pageType: request.pageType,
-                ...settings
-              }, (response: MessageResponse) => {
-                if (chrome.runtime.lastError) {
-                  console.error("Error sending message:", chrome.runtime.lastError);
-                  cleaningState.isRunning = false;
-                  const pageTypeName = request.pageType === 'followers' ? 'followers' : 'following';
-                  sendResponse({ error: `Refresh your x.com page if you just installed the extension. Failed to communicate with content script. Make sure you are on the X.com ${pageTypeName} page.` });
-                } else {
-                  sendResponse({ success: true });
-                }
-              });
-            });
-
-          });
-        });
-        return true; // Async response
-      } else {
-        sendResponse({ error: 'Cleaning process is already running' });
-        return false; // Synchronous response
-      }
-
-    case 'stopCleaning':
-      if (cleaningState.isRunning && cleaningState.tabId) {
-        chrome.tabs.sendMessage(cleaningState.tabId as number, { action: 'stopCleaning' });
-        cleaningState.isRunning = false;
-      }
-      sendResponse({ success: true });
-      return false; // Synchronous response
-
-    case 'updateProgress':
-      if (cleaningState.isRunning && sender.tab && sender.tab.id === cleaningState.tabId) {
-        cleaningState.kept = request.kept;
-        cleaningState.removed = request.removed;
-        console.log(`[Background] Updated progress: kept=${cleaningState.kept}, removed=${cleaningState.removed}`);
-      } else {
-        console.log(`[Background] Ignoring updateProgress: isRunning=${cleaningState.isRunning}, tabId=${cleaningState.tabId}, sender.tab.id=${sender.tab?.id}`);
-      }
-      // No response needed for updateProgress
-      return false;
-
-    case 'cleaningComplete':
-      if (cleaningState.isRunning && sender.tab && sender.tab.id === cleaningState.tabId) {
-        cleaningState = {
-          isRunning: false,
-          tabId: null,
-          kept: request.kept,
-          removed: request.removed,
-          pageType: cleaningState.pageType
-        };
-      }
-      // No response needed for cleaningComplete
-      return false;
-
-    case 'cleaningError':
-      console.error('Cleaning error:', request.error);
-      cleaningState = {
-        isRunning: false,
-        tabId: null,
-        kept: cleaningState.kept,
-        removed: cleaningState.removed,
-        pageType: cleaningState.pageType
-      };
-      // No response needed for cleaningError
-      return false;
-
-    case 'getCleaningState':
-      console.log(`[Background] getCleaningState requested, returning:`, cleaningState);
-      sendResponse(cleaningState);
-      return false; // Synchronous response
-
-    default:
-      return false; // No response needed
+async function contactRunner(run: CleaningRun, action: 'probe' | 'pause'): Promise<boolean> {
+  const message: ContentMessage = { action, runId: run.runId, pageType: run.pageType };
+  try {
+    const response: MessageResponse | undefined = await chrome.tabs.sendMessage(run.tabId, message);
+    return response?.success === true;
+  } catch {
+    return false;
   }
+}
+
+async function getLiveRun(): Promise<CleaningRun | undefined> {
+  const run = await getRun();
+  if (!run || await contactRunner(run, 'probe')) return run;
+
+  await chrome.storage.session.remove(activeRunKey);
+  return undefined;
+}
+
+function summarizeJob({ kept, removed, lastUsername, status }: CleaningJob): CleaningCheckpoint {
+  return { kept, removed, lastUsername, status };
+}
+
+async function getState(): Promise<CleaningState> {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const list = getCleaningList(tab?.url);
+  const run = await getLiveRun();
+  const activeJob = run && await getJob(cleaningJobKey(run, run.isDryRun));
+  const checkpoints: CleaningState['checkpoints'] = [];
+
+  if (list) {
+    const jobs = await Promise.all([getJob(cleaningJobKey(list, false)), getJob(cleaningJobKey(list, true))]);
+    for (const job of jobs) {
+      if (job) checkpoints.push({ ...summarizeJob(job), isDryRun: job.rules.isDryRun });
+    }
+  }
+
+  return {
+    list,
+    active: run && activeJob?.id === run.jobId ? { ...run, ...summarizeJob(activeJob) } : null,
+    checkpoints
+  };
+}
+
+async function startRun(
+  request: Extract<BackgroundMessage, { action: 'startCleaning' | 'resumeCleaning' }>
+): Promise<MessageResponse> {
+  if (await getLiveRun()) return { error: t('cleaningAlreadyRunning') };
+
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tab?.id === undefined) return { error: t('noActiveTab') };
+
+  const list = getCleaningList(tab.url);
+  if (list?.owner !== request.list.owner || list.pageType !== request.list.pageType) {
+    return { error: t(request.list.pageType === 'followers' ? 'openFollowersPage' : 'openFollowingPage') };
+  }
+
+  const isDryRun = request.action === 'resumeCleaning' ? request.isDryRun : request.settings.isDryRun;
+  const key = cleaningJobKey(list, isDryRun);
+  const previous = await getJob(key);
+  let job: CleaningJob;
+  let processed: string[] = [];
+
+  if (request.action === 'resumeCleaning') {
+    if (!previous) return { error: t('checkpointUnavailable') };
+    job = { ...previous, status: 'inProgress' };
+    processed = await getProcessedAccounts(job.id);
+  } else {
+    const storage = await chrome.storage.local.get(['usernamesToRemove', 'blacklistedCountries']);
+    const rules: CleaningRules = {
+      ...request.settings,
+      usernamesToRemove: [...new Set<string>((storage.usernamesToRemove || '').split(/[\s,]+/).filter(Boolean))],
+      blacklistedCountries: request.settings.removeBlacklistedCountries ? storage.blacklistedCountries ?? [] : []
+    };
+    job = { key, id: crypto.randomUUID(), rules, kept: 0, removed: 0, lastUsername: null, status: 'inProgress' };
+  }
+
+  const run: CleaningRun = {
+    ...list, isDryRun, tabId: tab.id, jobId: job.id, runId: crypto.randomUUID(), isPausing: false
+  };
+  const message: ContentMessage = { action: 'start', list, runId: run.runId, rules: job.rules, processed };
+  const startError = t(list.pageType === 'followers' ? 'cannotStartOnFollowersPage' : 'cannotStartOnFollowingPage');
+
+  await chrome.storage.session.set({ [activeRunKey]: run });
+  let response: MessageResponse | undefined;
+  try {
+    response = await chrome.tabs.sendMessage(run.tabId, message);
+  } catch (error) {
+    console.error('Could not start content script', error);
+  }
+  if (!response?.success) {
+    await chrome.storage.session.remove(activeRunKey);
+    return { error: startError };
+  }
+
+  try {
+    // The content script waits for a queued confirmation before touching the list.
+    await saveJob(job, previous?.id !== job.id ? previous?.id : undefined);
+  } catch (error) {
+    await contactRunner(run, 'pause');
+    await chrome.storage.session.remove(activeRunKey);
+    throw error;
+  }
+
+  return { success: true };
+}
+
+async function updateRun(
+  request: Extract<BackgroundMessage, { action: 'confirmCleaning' | 'updateProgress' | 'finishCleaning' }>,
+  tabId?: number
+): Promise<MessageResponse> {
+  const run = await getRun();
+  if (!run || run.runId !== request.runId || run.tabId !== tabId) return { success: false };
+
+  if (request.action === 'finishCleaning') {
+    try {
+      const job = await getJob(cleaningJobKey(run, run.isDryRun));
+      if (job?.id === run.jobId) await saveJob({ ...job, status: request.status });
+    } finally {
+      await chrome.storage.session.remove(activeRunKey);
+    }
+    return { success: true };
+  }
+
+  const job = await getJob(cleaningJobKey(run, run.isDryRun));
+  if (job?.id !== run.jobId) return { success: false };
+  if (request.action === 'confirmCleaning') return { success: true };
+  if (!accountNamePattern.test(request.username)) return { success: false };
+  await saveAccount(job, request.username, request.outcome);
+  return { success: true };
+}
+
+async function handleMessage(
+  request: BackgroundMessage,
+  sender: chrome.runtime.MessageSender
+): Promise<CleaningState | MessageResponse> {
+  switch (request.action) {
+    case 'getCleaningState':
+      return getState();
+    case 'startCleaning':
+    case 'resumeCleaning':
+      return startRun(request);
+    case 'pauseCleaning': {
+      const run = await getRun();
+      if (run?.runId === request.runId) {
+        if (await contactRunner(run, 'pause')) {
+          await chrome.storage.session.set({ [activeRunKey]: { ...run, isPausing: true } });
+        } else {
+          await chrome.storage.session.remove(activeRunKey);
+        }
+      }
+      return { success: true };
+    }
+    case 'confirmCleaning':
+    case 'updateProgress':
+    case 'finishCleaning':
+      return updateRun(request, sender.tab?.id);
+    default:
+      return { success: false };
+  }
+}
+
+// Serialize starts, account updates and stops so they cannot overwrite one another.
+let messageQueue: Promise<void> = Promise.resolve();
+chrome.runtime.onMessage.addListener((request: BackgroundMessage, sender, sendResponse) => {
+  const response = messageQueue.then(() => handleMessage(request, sender));
+  messageQueue = response.then(() => undefined, () => undefined);
+  void response.then(sendResponse, error => {
+    console.error('Cleaning task failed', error);
+    sendResponse({ error: t('checkpointStorageError') });
+  }).catch(error => console.error('Could not reply to the cleaning request', error));
+  return true;
 });

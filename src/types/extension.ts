@@ -8,15 +8,48 @@ export interface CleaningSettings {
   bioMatchesText: string | null;
   isDryRun: boolean;
   removeBlacklistedCountries: boolean;
+}
+
+export type CleaningPageType = 'followers' | 'following';
+
+export interface CleaningList {
+  owner: string;
+  pageType: CleaningPageType;
+}
+
+export interface CleaningRules extends CleaningSettings {
   blacklistedCountries: string[];
+  usernamesToRemove: string[];
+}
+
+export type CleaningOutcome = 'kept' | 'removed';
+export type CleaningStatus = 'inProgress' | 'paused' | 'complete' | 'failed' | 'skipMissing' | 'retryRemaining';
+
+export interface CleaningCheckpoint {
+  kept: number;
+  removed: number;
+  lastUsername: string | null;
+  status: CleaningStatus;
+}
+
+export interface CleaningJob extends CleaningCheckpoint {
+  key: string;
+  id: string;
+  rules: CleaningRules;
+}
+
+export interface CleaningRun extends CleaningList {
+  runId: string;
+  jobId: string;
+  tabId: number;
+  isDryRun: boolean;
+  isPausing: boolean;
 }
 
 export interface CleaningState {
-  isRunning: boolean;
-  tabId: number | null;
-  kept: number;
-  removed: number;
-  pageType?: 'followers' | 'following';
+  list: CleaningList | null;
+  active: (CleaningRun & CleaningCheckpoint) | null;
+  checkpoints: (CleaningCheckpoint & { isDryRun: boolean })[];
 }
 
 export interface FollowerStats {
@@ -32,12 +65,7 @@ export interface ProfileData extends FollowerStats {
   latestPostAgeDays: number | null;
 }
 
-export interface FollowerData {
-  element: Element;
-  username: string;
-}
-
-export interface FollowingData {
+export interface AccountRow {
   element: Element;
   username: string;
 }
@@ -52,30 +80,28 @@ export interface TechnicalSettings {
   maxScrollAttempts: number;
 }
 
-export interface StorageData {
-  usernamesToRemove?: string;
-  technicalSettings?: TechnicalSettings;
-  blacklistedCountries?: string[];
-}
-
-// Message types for communication between background, content, and popup
-export type BackgroundMessage = 
-  | { action: 'startCleaning'; pageType: 'followers' | 'following' } & CleaningSettings
-  | { action: 'stopCleaning' }
+export type BackgroundMessage =
+  | { action: 'startCleaning'; list: CleaningList; settings: CleaningSettings }
+  | { action: 'resumeCleaning'; list: CleaningList; isDryRun: boolean }
+  | { action: 'pauseCleaning'; runId: string }
   | { action: 'getCleaningState' }
-  | { action: 'updateProgress'; kept: number; removed: number }
-  | { action: 'cleaningComplete'; kept: number; removed: number }
-  | { action: 'cleaningError'; error: string }
+  | { action: 'confirmCleaning'; runId: string }
+  | { action: 'updateProgress'; runId: string; username: string; outcome: CleaningOutcome }
+  | { action: 'finishCleaning'; runId: string; status: Exclude<CleaningStatus, 'inProgress'> };
+
+export type StartCleaning = {
+  action: 'start';
+  list: CleaningList;
+  runId: string;
+  rules: CleaningRules;
+  processed: string[];
+};
 
 export type ContentMessage =
-  | { action: 'start'; pageType: 'followers' | 'following' } & CleaningSettings & { usernamesToRemove: string[] }
-  | { action: 'stopCleaning' }
-  | { action: 'cleaningError'; error: string }
-
+  | StartCleaning
+  | { action: 'pause' | 'probe'; runId: string; pageType: CleaningPageType };
 
 export interface MessageResponse {
   success?: boolean;
   error?: string;
-  received?: boolean;
-  stopped?: boolean;
 }

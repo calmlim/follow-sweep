@@ -1,10 +1,7 @@
 {
-  "name": "x-bot-remover",
+  "name": "follow-sweep",
   "version": "2026.08.15",
-  "description": "Automates removal of X (Twitter) Bot followers from your own account. Can also be used to clean your followers list. Uses adjustable rules to identify accounts to unfollow.",
-  "author": {
-    "name": "X Bot Remover Team"
-  },
+  "description": "Clean up your X followers and following with custom rules, test runs, and resumable progress.",
   "keywords": [
     "chrome-extension",
     "twitter",
@@ -16,11 +13,11 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/vanrohan/xbotremover.git"
+    "url": "https://github.com/calmlim/follow-sweep.git"
   },
-  "homepage": "https://vanderwalt.de/blog/x-bot-remover",
+  "homepage": "https://github.com/calmlim/follow-sweep",
   "bugs": {
-    "url": "https://github.com/vanrohan/xbotremover/issues"
+    "url": "https://github.com/calmlim/follow-sweep/issues"
   },
   "scripts": {
     "build": "vite build --config vite.config.chrome.ts",
